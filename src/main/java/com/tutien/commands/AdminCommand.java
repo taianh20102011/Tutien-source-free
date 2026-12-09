@@ -56,11 +56,26 @@ public class AdminCommand implements CommandExecutor, TabCompleter {
             return true;
         }
 
-        if (args.length == 0) { showHelp(sender); return true; }
+        if (args.length == 0) {
+            if (sender instanceof Player p && plugin.getAdminGUI() != null) {
+                plugin.getAdminGUI().open(p);
+            } else {
+                showHelp(sender);
+            }
+            return true;
+        }
 
         return switch (args[0].toLowerCase()) {
 
-            case "help", "huongdan", "gui" -> { showHelp(sender); yield true; }
+            case "gui", "menu" -> {
+                if (sender instanceof Player p && plugin.getAdminGUI() != null) {
+                    plugin.getAdminGUI().open(p);
+                } else {
+                    showHelp(sender);
+                }
+                yield true;
+            }
+            case "help", "huongdan" -> { showHelp(sender); yield true; }
 
             // ======================== INFO ========================
             case "info" -> {
@@ -74,25 +89,35 @@ public class AdminCommand implements CommandExecutor, TabCompleter {
 
             // ======================== SET ========================
             case "set" -> {
-                if (args.length < 4) { sender.sendMessage(plugin.msg("auto_d07613065e")); yield true; }
+                if (args.length < 4) {
+                    sender.sendMessage("§eCú pháp: §f/ttadmin set <player> <thông_số> <giá_trị> §7(hoặc ngược lại)");
+                    sender.sendMessage("§7Thông số: §fcanh_gioi, tang, class, dao, linhkhi, tien, toc, linhcan, tuchat");
+                    yield true;
+                }
                 Player target = resolvePlayer(sender, args[2]);
-                if (target == null) { sender.sendMessage(plugin.msg("auto_8f8551f79e")); yield true; }
+                String field = args[1].toLowerCase();
+                if (target == null) {
+                    Player firstAsPlayer = resolvePlayer(sender, args[1]);
+                    if (firstAsPlayer != null) {
+                        target = firstAsPlayer;
+                        field = args[2].toLowerCase();
+                    }
+                }
+                if (target == null) { sender.sendMessage(playerNotFoundMsg(args[2])); yield true; }
                 PlayerData data = plugin.getDataManager().get(target);
-                handleSet(sender, target, data, args[1].toLowerCase(), args[3]);
+                handleSet(sender, target, data, field, args[3]);
                 yield true;
             }
 
             // ======================== GIVE ========================
             case "give" -> {
                 if (args.length < 3) {
-                    sender.sendMessage(plugin.msg("auto_b2763e2505"));
-                    sender.sendMessage(plugin.msg("auto_dc75e9218c"));
-                    sender.sendMessage(plugin.msg("auto_06b1cd667b"));
+                    sender.sendMessage("§eCú pháp: §f/ttadmin give <player> <loại> [...] §7hoặc §f/ttadmin give <loại> <player> [...]");
+                    sender.sendMessage("§7Loại: §fphabao, tien, linhkhi, all_phabao, dabaoho, token, hoặc ID_PHABAO");
                     yield true;
                 }
 
-                // ── Cách nhanh: /ttadmin give <player> <PHABAO_ID> [so] ──
-                // Tự động nhận diện nếu args[2] khớp 1 tên PhaBaoType (vd: TRAN_THIEN_GIAP)
+                // ── Cách nhanh: /ttadmin give <player> <PHABAO_ID> [so] hoặc ngược lại ──
                 PhaBaoType directType = tryParsePhaBaoTypeExact(args[2]);
                 if (directType != null) {
                     Player target = resolvePlayer(sender, args[1]);
@@ -104,12 +129,33 @@ public class AdminCommand implements CommandExecutor, TabCompleter {
                     givePhaBaoDirect(sender, target, directType, count);
                     yield true;
                 }
+                PhaBaoType directTypeFirst = tryParsePhaBaoTypeExact(args[1]);
+                if (directTypeFirst != null) {
+                    Player target = resolvePlayer(sender, args[2]);
+                    if (target == null) {
+                        sender.sendMessage(playerNotFoundMsg(args[2]));
+                        yield true;
+                    }
+                    int count = args.length >= 4 ? parseInt(args[3], 1) : 1;
+                    givePhaBaoDirect(sender, target, directTypeFirst, count);
+                    yield true;
+                }
 
-                // ── Cú pháp gốc: /ttadmin give <loại> <player> [...] ──
+                // ── Tự động nhận diện cả <loại> <player> lẫn <player> <loại> ──
                 Player target = resolvePlayer(sender, args[2]);
+                String[] normArgs = args;
+                if (target == null) {
+                    Player asFirst = resolvePlayer(sender, args[1]);
+                    if (asFirst != null) {
+                        target = asFirst;
+                        normArgs = Arrays.copyOf(args, args.length);
+                        normArgs[1] = args[2];
+                        normArgs[2] = args[1];
+                    }
+                }
                 if (target == null) { sender.sendMessage(playerNotFoundMsg(args[2])); yield true; }
                 PlayerData data = plugin.getDataManager().get(target);
-                handleGive(sender, target, data, args[1].toLowerCase(), args);
+                handleGive(sender, target, data, normArgs[1].toLowerCase(), normArgs);
                 yield true;
             }
 
@@ -567,6 +613,18 @@ public class AdminCommand implements CommandExecutor, TabCompleter {
                     sender.sendMessage(plugin.msg("auto_fff682f8bd"));
                 }
             }
+            case "tuchat", "tu_chat", "aptitude" -> {
+                try {
+                    int tc = Math.max(1, Math.min(100, Integer.parseInt(value)));
+                    data.setTuChat(tc);
+                    plugin.getSkillItemManager().updateInfoItem(target, data);
+                    sender.sendMessage("§aSet Tư Chất " + target.getName() + " → " + data.getTuChatColored()
+                            + " §8(§a×" + String.format("%.2f", data.calculateCultivationSpeedMultiplier()) + "§8)");
+                    target.sendMessage(plugin.prefix() + "§aAdmin đã set Tư Chất của bạn: " + data.getTuChatColored());
+                } catch (NumberFormatException e) {
+                    sender.sendMessage("§cTư Chất phải là số nguyên 1-100.");
+                }
+            }
             default -> sender.sendMessage(plugin.msg("auto_e684520d07"));
         }
     }
@@ -580,10 +638,20 @@ public class AdminCommand implements CommandExecutor, TabCompleter {
             case "phabao" -> {
                 PhaBaoTier tier = args.length >= 4 ? parseTier(args[3]) : PhaBaoTier.HA_PHAM;
                 PhaBaoType pbType = args.length >= 5 ? parsePbType(args[4]) : null;
-                int count = args.length >= 6 ? parseInt(args[5], 1) : 1;
+                int count = args.length >= 6 ? Math.max(1, parseInt(args[5], 1)) : 1;
+                if (pbType != null && tier.ordinal() < pbType.getMinTier().ordinal()) {
+                    tier = pbType.getMinTier();
+                    sender.sendMessage("§e[Lưu ý] §f" + pbType.getDisplayName() + " §cyêu cầu tối thiểu "
+                            + tier.getColoredName() + " §7— tự nâng lên " + tier.getColoredName() + "§7.");
+                }
+                List<PhaBaoType> eligible = new ArrayList<>();
+                for (PhaBaoType pt : PhaBaoType.values()) {
+                    if (pt.getMinTier().ordinal() <= tier.ordinal()) eligible.add(pt);
+                }
+                if (eligible.isEmpty()) eligible = Arrays.asList(PhaBaoType.values());
                 for (int i = 0; i < count; i++) {
                     PhaBaoType t = pbType != null ? pbType
-                            : PhaBaoType.values()[new Random().nextInt(PhaBaoType.values().length)];
+                            : eligible.get(new Random().nextInt(eligible.size()));
                     ItemStack pb = plugin.getPhaBaoManager().createPhaBao(t, tier);
                     target.getInventory().addItem(pb);
                 }
@@ -608,7 +676,7 @@ public class AdminCommand implements CommandExecutor, TabCompleter {
                 if (args.length < 4) { sender.sendMessage(plugin.msg("auto_a61bc173b0")); return; }
                 try {
                     long amount = Long.parseLong(args[3]);
-                    data.addLinhKhi(amount);
+                    data.addRawLinhKhi(amount);
                     plugin.getSkillItemManager().updateInfoItem(target, data);
                     if (data.getLinhKhi() >= data.getMaxLinhKhi())
                         plugin.getBreakthroughManager().notifyBreakthroughReady(target, data);
@@ -617,12 +685,30 @@ public class AdminCommand implements CommandExecutor, TabCompleter {
                     sender.sendMessage(plugin.msg("auto_7f267da93c"));
                 }
             }
+            case "dabaoho", "protect", "protection" -> {
+                int count = args.length >= 4 ? Math.max(1, parseInt(args[3], 1)) : 1;
+                for (int i = 0; i < count; i++) {
+                    target.getInventory().addItem(plugin.getPhaBaoEnhanceManager().createProtectionStone());
+                }
+                sender.sendMessage("§aTặng §e" + count + "x §dĐá Bảo Hộ §a→ §e" + target.getName());
+                target.sendMessage(plugin.prefix() + "§dAdmin tặng §e" + count + "x §dĐá Bảo Hộ!");
+            }
+            case "token", "dotpha_token" -> {
+                CultivationStage st = data.getStage();
+                if (args.length >= 4) {
+                    try { st = CultivationStage.valueOf(args[3].toUpperCase()); } catch (Exception ignored) {}
+                }
+                target.getInventory().addItem(plugin.getBreakthroughManager().createBreakthroughToken(st));
+                sender.sendMessage("§aĐã phát Đột Phá Lệnh (" + st.getDisplayName() + ") cho " + target.getName());
+                target.sendMessage(plugin.prefix() + "§d✦ Bạn nhận được §fĐột Phá Lệnh §7- " + st.getColor() + st.getDisplayName());
+            }
             case "all_phabao" -> {
-                // Tặng 1 pháp bảo mỗi loại
+                // Tặng 1 pháp bảo mỗi loại (tôn trọng bậc tối thiểu của từng pháp bảo)
                 int given = 0;
-                PhaBaoTier tier = args.length >= 4 ? parseTier(args[3]) : PhaBaoTier.THUONG_PHAM;
+                PhaBaoTier baseTier = args.length >= 4 ? parseTier(args[3]) : PhaBaoTier.THUONG_PHAM;
                 for (PhaBaoType t : PhaBaoType.values()) {
-                    target.getInventory().addItem(plugin.getPhaBaoManager().createPhaBao(t, tier));
+                    PhaBaoTier tTier = t.getMinTier().ordinal() > baseTier.ordinal() ? t.getMinTier() : baseTier;
+                    target.getInventory().addItem(plugin.getPhaBaoManager().createPhaBao(t, tTier));
                     given++;
                 }
                 sender.sendMessage("§aTặng §e" + given + " §aPháp Bảo → §e" + target.getName());
@@ -641,6 +727,7 @@ public class AdminCommand implements CommandExecutor, TabCompleter {
         sender.sendMessage("  §7Cảnh Giới: " + (data.hasClass() ? data.getStage().getFullDisplay(data.getRank()) : "§8Chưa chọn"));
         sender.sendMessage("  §7Class: " + (data.hasClass() ? data.getClassType().getColor() + data.getClassType().getDisplayName() : "§8Chưa chọn"));
         sender.sendMessage("  §7Đạo Path: " + (data.hasDaoPath() ? data.getDaoPath().getDisplayName() : "§8Chưa chọn"));
+        sender.sendMessage("  §7Tư Chất: " + data.getTuChatColored() + " §8| §7Tốc Tu: §a×" + String.format("%.2f", data.calculateCultivationSpeedMultiplier()));
         sender.sendMessage("  §7Tộc: " + (data.hasToc() ? data.getToc().getColoredName() : "§8Chưa có"));
         sender.sendMessage("  §7Linh Khí: §e" + fmt(data.getLinhKhi()) + "§7/§e" + fmt(data.getMaxLinhKhi()));
         sender.sendMessage("  §7Tiền: §e" + fmt(data.getTien()));
@@ -740,40 +827,132 @@ public class AdminCommand implements CommandExecutor, TabCompleter {
 
     @Override
     public List<String> onTabComplete(CommandSender s, Command cmd, String alias, String[] args) {
+        List<String> onlineNames = new ArrayList<>();
+        Bukkit.getOnlinePlayers().forEach(p -> onlineNames.add(p.getName()));
+
         if (args.length == 1)
-            return Arrays.asList("help","gui","info","set","give","reset","reload","top","broadcast",
-                    "dotpha","maxlk","maxlk_all","list","heal","bc","season","worldboss","zone","bloodmoon");
-        if (args.length == 2 && args[0].equals("season"))
-            return Arrays.asList("set","clear","info");
-        if (args.length == 3 && args[0].equals("season") && args[1].equals("set")) {
+            return filterPrefix(Arrays.asList("gui","help","info","set","give","reset","reload","top","broadcast",
+                    "dotpha","dotpha_token","bidong_sach","maxlk","maxlk_all","list","heal","bc","season",
+                    "worldboss","zone","bloodmoon","vuon","thao"), args[0]);
+        String sub = args[0].toLowerCase();
+        if (args.length == 2 && sub.equals("season"))
+            return filterPrefix(Arrays.asList("set","clear","info"), args[1]);
+        if (args.length == 3 && sub.equals("season") && args[1].equalsIgnoreCase("set")) {
             List<String> classes = new ArrayList<>();
             for (ClassType c : ClassType.values()) classes.add(c.name());
-            return classes;
+            return filterPrefix(classes, args[2]);
         }
-        if (args.length == 4 && args[0].equals("season") && args[1].equals("set")) {
+        if (args.length == 4 && sub.equals("season") && args[1].equalsIgnoreCase("set")) {
             List<String> daos = new ArrayList<>();
             for (DaoPath d : DaoPath.values()) daos.add(d.name());
-            return daos;
+            return filterPrefix(daos, args[3]);
         }
-        if (args.length == 2 && args[0].equals("set"))
-            return Arrays.asList("canh_gioi","tang","class","dao","linhkhi","tien","toc","linhcan");
-        if (args.length == 2 && args[0].equals("give"))
-            return Arrays.asList("phabao","tien","linhkhi","all_phabao");
-        if (args.length == 2 && (args[0].equals("info")||args[0].equals("reset")||args[0].equals("dotpha")||args[0].equals("maxlk")||args[0].equals("heal"))) {
-            List<String> names = new ArrayList<>();
-            Bukkit.getOnlinePlayers().forEach(p -> names.add(p.getName()));
-            return names;
+        if (sub.equals("vuon") || sub.equals("herbgarden")) {
+            if (args.length == 2) return filterPrefix(Arrays.asList("tao","list","xoa"), args[1]);
+            if (args.length == 3 && (args[1].equalsIgnoreCase("xoa") || args[1].equalsIgnoreCase("remove")))
+                return filterPrefix(plugin.getHerbManager().getGardenNames(), args[2]);
+            if (args.length == 4 && args[1].equalsIgnoreCase("tao")) return List.of("15","25","40","60");
         }
-        if (args.length == 4 && args[0].equals("set") && args[1].equals("canh_gioi")) {
-            List<String> stages = new ArrayList<>();
-            for (CultivationStage st : CultivationStage.values()) stages.add(st.name());
-            return stages;
+        if (sub.equals("thao") || sub.equals("herb")) {
+            if (args.length == 2) return filterPrefix(Arrays.asList("give","seed"), args[1]);
+            if (args.length == 3) return filterPrefix(onlineNames, args[2]);
+            if (args.length == 4) {
+                List<String> ids = new ArrayList<>();
+                plugin.getHerbManager().getHerbs().forEach(h -> ids.add(h.id()));
+                return filterPrefix(ids, args[3]);
+            }
         }
-        if (args.length == 4 && args[0].equals("set") && args[1].equals("linhcan"))
-            return Arrays.asList("thien","nhi","chan","tam","nguy","1","2","3","4","5");
-        if (args.length == 4 && args[0].equals("give") && args[1].equals("phabao"))
-            return Arrays.asList("DIA_PHAM","HA_PHAM","TRUNG_PHAM","THUONG_PHAM","DE_PHAM","TIEN_PHAM","dia","ha","trung","thuong","de","tien");
+        if (sub.equals("worldboss") || sub.equals("wb")) {
+            if (args.length == 2) return filterPrefix(Arrays.asList("spawn","despawn","status"), args[1]);
+        }
+        if (sub.equals("bloodmoon") || sub.equals("bm")) {
+            if (args.length == 2) return filterPrefix(Arrays.asList("start","stop","status"), args[1]);
+        }
+        if (sub.equals("set")) {
+            List<String> fields = Arrays.asList("canh_gioi","tang","class","dao","linhkhi","tien","toc","linhcan","tuchat");
+            if (args.length == 2) {
+                List<String> both = new ArrayList<>(fields);
+                both.addAll(onlineNames);
+                return filterPrefix(both, args[1]);
+            }
+            if (args.length == 3) {
+                if (Bukkit.getPlayerExact(args[1]) != null) return filterPrefix(fields, args[2]);
+                return filterPrefix(onlineNames, args[2]);
+            }
+            if (args.length == 4) {
+                String field = Bukkit.getPlayerExact(args[1]) != null ? args[2].toLowerCase() : args[1].toLowerCase();
+                return switch (field) {
+                    case "canh_gioi", "stage" -> {
+                        List<String> st = new ArrayList<>();
+                        for (CultivationStage cs : CultivationStage.values()) st.add(cs.name());
+                        yield filterPrefix(st, args[3]);
+                    }
+                    case "class" -> {
+                        List<String> cl = new ArrayList<>();
+                        for (ClassType c : ClassType.values()) cl.add(c.name());
+                        yield filterPrefix(cl, args[3]);
+                    }
+                    case "dao" -> {
+                        List<String> dp = new ArrayList<>();
+                        for (DaoPath d : DaoPath.values()) dp.add(d.name());
+                        yield filterPrefix(dp, args[3]);
+                    }
+                    case "toc" -> {
+                        List<String> tc = new ArrayList<>();
+                        for (TocType t : TocType.values()) tc.add(t.name());
+                        yield filterPrefix(tc, args[3]);
+                    }
+                    case "linhcan" -> filterPrefix(Arrays.asList("thien","nhi","chan","tam","nguy","1","2","3","4","5"), args[3]);
+                    case "tuchat", "tu_chat" -> List.of("100","85","70","50","30");
+                    default -> Collections.emptyList();
+                };
+            }
+        }
+        if (sub.equals("give")) {
+            List<String> types = new ArrayList<>(Arrays.asList("phabao","tien","linhkhi","all_phabao","dabaoho","token"));
+            if (args.length == 2) {
+                List<String> both = new ArrayList<>(types);
+                both.addAll(onlineNames);
+                return filterPrefix(both, args[1]);
+            }
+            if (args.length == 3) {
+                if (Bukkit.getPlayerExact(args[1]) != null) {
+                    List<String> t2 = new ArrayList<>(types);
+                    for (PhaBaoType pt : PhaBaoType.values()) t2.add(pt.name());
+                    return filterPrefix(t2, args[2]);
+                }
+                return filterPrefix(onlineNames, args[2]);
+            }
+            String tArg = Bukkit.getPlayerExact(args[1]) != null ? args[2].toLowerCase() : args[1].toLowerCase();
+            if (args.length == 4 && (tArg.equals("phabao") || tArg.equals("all_phabao"))) {
+                return filterPrefix(Arrays.asList("DIA_PHAM","HA_PHAM","TRUNG_PHAM","THUONG_PHAM","DE_PHAM","TIEN_PHAM"), args[3]);
+            }
+            if (args.length == 5 && tArg.equals("phabao")) {
+                List<String> pbs = new ArrayList<>();
+                for (PhaBaoType pt : PhaBaoType.values()) pbs.add(pt.name());
+                return filterPrefix(pbs, args[4]);
+            }
+        }
+        if (args.length == 2 && (sub.equals("info")||sub.equals("reset")||sub.equals("dotpha")
+                ||sub.equals("dotpha_token")||sub.equals("maxlk")||sub.equals("heal")||sub.equals("bidong_sach"))) {
+            return filterPrefix(onlineNames, args[1]);
+        }
+        if (args.length == 3 && sub.equals("dotpha_token")) {
+            List<String> st = new ArrayList<>();
+            for (CultivationStage cs : CultivationStage.values()) st.add(cs.name());
+            return filterPrefix(st, args[2]);
+        }
         return Collections.emptyList();
+    }
+
+    private List<String> filterPrefix(Collection<String> list, String prefix) {
+        if (prefix == null || prefix.isEmpty()) return new ArrayList<>(list);
+        String low = prefix.toLowerCase();
+        List<String> res = new ArrayList<>();
+        for (String item : list) {
+            if (item.toLowerCase().startsWith(low)) res.add(item);
+        }
+        return res;
     }
 
     // ══════════════════════════════════════════════════════════

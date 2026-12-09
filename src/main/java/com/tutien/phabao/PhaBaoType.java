@@ -92,24 +92,29 @@ public enum PhaBaoType {
                     "thoatxac",     "Teleport tức thì đến vị trí nhìn trong 8m"),
 
     BACH_NGOC_PHAP_THAN("Bạch Ngọc Pháp Thân","\u00a7f",Material.DIAMOND,
-                    "Pháp thân bạch ngọc: khiên tuyệt đối 3 giây",
-                    "bachngoc",     "Bất tử hoàn toàn trong 3 giây, không nhận bất kỳ sát thương"),
+                    "Pháp thân bạch ngọc: khiên tuyệt đối theo phẩm giai",
+                    "bachngoc",     "Bất tử hoàn toàn trong thời gian hiệu lực",
+                    PhaBaoTier.DE_PHAM),
 
     THIET_BI_CUONG ("Thiết Bí Cường",  "\u00a77", Material.IRON_CHESTPLATE,
                     "Bí cường sắt: DEF tăng đột biến khi kích hoạt",
-                    "thietbicuong", "Giảm 70% sát thương nhận vào trong 6 giây"),
+                    "thietbicuong", "Giảm sát thương nhận vào theo phẩm giai",
+                    PhaBaoTier.TRUNG_PHAM),
 
     PHAN_HON_KINH  ("Phản Hồn Kính",   "\u00a7c", Material.TOTEM_OF_UNDYING,
                     "Kính phản hồn: tự động bất tử khi HP về 0 một lần",
-                    "phantu",       "Kích hoạt trước: khi HP về 0 tự động hồi phục 60% HP"),
+                    "phantu",       "Kích hoạt trước: khi HP về 0 tự động hồi phục HP theo bậc",
+                    PhaBaoTier.THUONG_PHAM),
 
     VAN_LINH_GIAP  ("Vạn Linh Giáp",   "\u00a76", Material.GOLDEN_CHESTPLATE,
                     "Giáp vạn linh: phản đòn sát thương khi bị đánh",
-                    "vanlinh",      "Trong 5 giây: tự động phản 30% sát thương nhận vào"),
+                    "vanlinh",      "Tự động phản sát thương nhận vào theo bậc",
+                    PhaBaoTier.TRUNG_PHAM),
 
     BAO_THAN_THANH ("Bảo Thân Thánh",  "\u00a7f", Material.AMETHYST_SHARD,
                     "Thánh bảo thân: tạo khiên thánh tinh bao bọc",
-                    "baothanthanh", "Tạo khiên sáng tự tỏa cao trong 5 giây giảm 60% sát thương"),
+                    "baothanthanh", "Tạo khiên sáng giảm sát thương theo bậc",
+                    PhaBaoTier.THUONG_PHAM),
 
     THAM_TAM_KINH  ("Thám Tâm Kính",   "\u00a7d", Material.WRITTEN_BOOK,
                     "Kính thám tâm: minh mẫn trí tuệ, tránh bị khống chế",
@@ -207,20 +212,24 @@ public enum PhaBaoType {
 
     // ===== CAP CAO DE/TIEN PHAM (4) =====
     CHIEU_THIEN_KINH("Chiêu Thiên Kinh","\u00a7c\u00a7l",Material.ENCHANTED_BOOK,
-                    "[ĐẾ PHẨM] Kinh chiêu thiên: hướng dẫn bất tử tạm thời",
-                    "chieuthien",   "Bất tử hoàn toàn 5 giây + hồi phục toàn bộ HP sau khi hết"),
+                    "Kinh chiêu thiên: bất tử tạm thời và hồi sinh lực",
+                    "chieuthien",   "Bất tử tạm thời theo phẩm giai + hồi phục HP sau khi hết",
+                    PhaBaoTier.DE_PHAM),
 
     VAN_HOA_BOT    ("Vạn Hóa Bột",     "\u00a7c\u00a7l",Material.NETHERITE_INGOT,
-                    "[ĐẾ PHẨM] Bột vạn hóa: AoE tối thượng, phá vỡ tất cả khiên",
-                    "vanhoa",       "AoE 8m sát thương cực lớn, xuyên qua mọi DEF và khiên"),
+                    "Bột vạn hóa: AoE cường lực, phá vỡ khiên phòng thủ",
+                    "vanhoa",       "AoE sát thương lớn xuyên DEF và thiêu đốt kẻ thù",
+                    PhaBaoTier.DE_PHAM),
 
     THANH_LINH_PHONG("Thanh Linh Phong","\u00a7b\u00a7l",Material.NETHER_STAR,
-                    "[TIÊN PHẨM] Phong thanh linh: gọi gió thanh tịnh tiếp lực",
-                    "thanhlinh",    "Kêu gọi gió thanh tịnh: heal toàn đội + push kẻ thù 10m"),
+                    "Phong thanh linh: gió thanh tịnh hồi phục đồng đội & đẩy lùi địch",
+                    "thanhlinh",    "Hồi phục toàn đội + hất văng kẻ thù xung quanh",
+                    PhaBaoTier.TIEN_PHAM),
 
     HONG_MONG_PHU  ("Hồng Mông Phù",   "\u00a76\u00a7l",Material.DRAGON_EGG,
-                    "[TIÊN PHẨM] Phù hồng mông: hủy diệt tuyệt đối, nứt phép tắc",
-                    "hongmong",     "[ULTIMATE] Bùng nổ AoE 15m, gây sát thương khủng, reset mọi CD"),
+                    "Phù hồng mông: hủy diệt tuyệt đối, chấn động thiên địa",
+                    "hongmong",     "[ULTIMATE] Bùng nổ AoE nhiều đợt sóng, hồi chiêu toàn bộ",
+                    PhaBaoTier.TIEN_PHAM),
 
     // ══════════════════════════════════════════════════════
     //  30 PHÁP BẢO MỚI — HỆ THỐNG MỞ RỘNG
@@ -249,40 +258,49 @@ public enum PhaBaoType {
 
     LONG_VUONG_CHAU("Long Vương Châu", "\u00a76",Material.HEART_OF_THE_SEA,
                     "Châu long vương: ngọc rồng nước, sức mạnh cường hóa",
-                    "longvuongchau","Kêu gọi rồng nước tấn công tự động 8 giây, gây sát thương lớn"),
+                    "longvuongchau","Kêu gọi rồng nước tấn công tự động, gây sát thương lớn",
+                    PhaBaoTier.THUONG_PHAM),
 
     PHUONG_HOANG_VU("Phượng Hoàng Vũ", "\u00a7c",Material.BLAZE_POWDER,
                     "Vũ phượng hoàng: lông vũ lửa, hồi sinh từ cái chết",
-                    "phuonghoangvu","Khi HP về 0 trong 10 giây tiếp: hồi sinh với 50% HP và bọc lửa AoE"),
+                    "phuonghoangvu","Khi HP về 0 trong thời gian hiệu lực: hồi sinh + bọc lửa AoE",
+                    PhaBaoTier.DE_PHAM),
 
     TU_TUONG_AN    ("Tứ Tượng Ấn",    "\u00a7d",Material.CLOCK,
                     "Ấn tứ tượng: phong tỏa không-thời gian, làm slow kẻ thù",
-                    "tutuongan",    "Phong tỏa vùng 5m: kẻ thù bị Slowness IV và mining fatigue 5 giây"),
+                    "tutuongan",    "Phong tỏa vùng xung quanh: làm chậm và áp chế kẻ thù",
+                    PhaBaoTier.THUONG_PHAM),
 
     BAT_QUAT_TRAN  ("Bát Quái Trận",  "\u00a76",Material.COMPASS,
                     "Trận bát quái: bát quái xoay, tạo tướng mây chớp lửa",
-                    "batquattran",  "Tạo vòng xoay bát quái: chớp lửa xuất hiện ngẫu nhiên trong 6 giây"),
+                    "batquattran",  "Tạo vòng xoay bát quái: chớp lửa tấn công xung quanh",
+                    PhaBaoTier.THUONG_PHAM),
 
     HON_DON_CAU    ("Hỗn Độn Cầu",    "\u00a75",Material.PURPLE_DYE,
-                    "Cầu hỗn độn: nguyên khí nguyên thủy phá vỡ mọi phòng thủ",
-                    "hondon",       "[ĐẾ PHẨM] Bùng nổ nguyên khí: xuyên qua mọi DEF, giảm 80% mọi khiên"),
+                    "Cầu hỗn độn: nguyên khí nguyên thủy phá vỡ phòng thủ",
+                    "hondon",       "Bùng nổ nguyên khí: xuyên giáp, phá khiên và làm suy yếu địch",
+                    PhaBaoTier.DE_PHAM),
 
     // ───── PHONG THU MO RONG (8) ─────
     HUYEN_VU_THUAN ("Huyền Vũ Thuẫn", "\u00a78",Material.TURTLE_HELMET,
                     "Thuẫn huyền vũ: giáp rùa thần, cứng như đá",
-                    "huyenvu",      "Bất tử 4 giây + DEF +100% sau khi kết thúc trong 8 giây"),
+                    "huyenvu",      "Bất tử tạm thời + tăng mạnh DEF sau khi kết thúc",
+                    PhaBaoTier.DE_PHAM),
 
     CUU_LONG_GIAP  ("Cửu Long Giáp",  "\u00a76",Material.DIAMOND_CHESTPLATE,
                     "Giáp cửu long: chịu được mọi nguyên tố, giáp bảo vệ tuyệt vời",
-                    "cuulong",      "Miễn dịch hiệu ứng xấu 8 giây + DEF +50% toàn cầu"),
+                    "cuulong",      "Miễn dịch hiệu ứng xấu + tăng giáp toàn diện",
+                    PhaBaoTier.THUONG_PHAM),
 
     NGOC_HU_BINH   ("Ngọc Hư Bình",  "\u00a7b",Material.GLASS_BOTTLE,
                     "Bình ngọc hư: phong tỏa kẻ thù trong bình, ngăn di chuyển",
-                    "ngochubinh",   "Phong tỏa kẻ thù gần nhất trong bình ảo 4 giây: không thể di chuyển"),
+                    "ngochubinh",   "Phong tỏa kẻ thù gần nhất trong bình ảo: không thể di chuyển",
+                    PhaBaoTier.THUONG_PHAM),
 
     THAI_AT_PHU    ("Thái Ất Phù",    "\u00a76",Material.PAPER,
                     "Phù thái ất: phù thần thiêng bảo vệ chủ nhân",
-                    "thaiatphu",    "Kích hoạt: +5 max HP vĩnh viễn cho bản thân (tối đa 10 lần)"),
+                    "thaiatphu",    "Kích hoạt: +5 max HP vĩnh viễn cho bản thân (tối đa 10 lần)",
+                    PhaBaoTier.DE_PHAM),
 
     AM_DUONG_KINH  ("Âm Dương Kính", "\u00a7d",Material.ENDER_EYE,
                     "Kính âm dương: gương phản lại sát thương phép thuật",
@@ -327,35 +345,42 @@ public enum PhaBaoType {
 
     // ───── PHAP BAO BAN MENH (6) — Tier cao nhất ─────
     BAN_MENH_KIEM  ("Bản Mệnh Kiếm", "\u00a7c\u00a7l",Material.DIAMOND_SWORD,
-                    "[BẢN MỆNH] Kiếm bản mệnh: không thể mất, tăng mạnh theo cảnh giới",
-                    "banmenhkiem",  "[BẢN MỆNH] Mỗi đột phá: ATK +5% vĩnh viễn. Cảnh giới càng cao càng mạnh"),
+                    "Kiếm bản mệnh: rèn luyện cùng tu sĩ, ATK tăng vĩnh viễn",
+                    "banmenhkiem",  "Mỗi lần kích hoạt: ATK +5% vĩnh viễn (tối đa 20 lần)",
+                    PhaBaoTier.DE_PHAM),
 
     BAN_MENH_GIAP  ("Bản Mệnh Giáp", "\u00a77\u00a7l",Material.NETHERITE_CHESTPLATE,
-                    "[BẢN MỆNH] Giáp bản mệnh: không thể mất, DEF tăng vĩnh viễn",
-                    "banmenhgiap",  "[BẢN MỆNH] Mỗi đột phá: DEF +3% vĩnh viễn. Tự động sau khi bị sát"),
+                    "Giáp bản mệnh: rèn luyện hộ thể, DEF tăng vĩnh viễn",
+                    "banmenhgiap",  "Mỗi lần kích hoạt: DEF +3% vĩnh viễn (tối đa 20 lần)",
+                    PhaBaoTier.DE_PHAM),
 
     BAN_MENH_PHONG ("Bản Mệnh Phong","\u00a7b\u00a7l",Material.ELYTRA,
-                    "[BẢN MỆNH] Phong bản mệnh: cánh linh khí, bay tự do không cần rocket",
-                    "banmenhphong", "[BẢN MỆNH] Bay tự do + giảm fall damage + Speed III thụ động"),
+                    "Phong bản mệnh: cánh linh khí bay tự do",
+                    "banmenhphong", "Bay tự do + tăng tốc theo phẩm giai",
+                    PhaBaoTier.DE_PHAM),
 
     BAN_MENH_NHAC  ("Bản Mệnh Nhạc", "\u00a7e\u00a7l",Material.NOTE_BLOCK,
-                    "[BẢN MỆNH] Nhạc bản mệnh: nhạc khí hồi sinh mỗi lần chết",
-                    "banmenhhoisnh","[BẢN MỆNH] Hồi sinh 1 lần/30 phút khi chết. HP full + immunity 3 giây"),
+                    "Nhạc bản mệnh: linh âm hồi sinh hộ mệnh",
+                    "banmenhhoisnh","Hồi sinh hộ mệnh khi gặp nguy nan",
+                    PhaBaoTier.DE_PHAM),
 
     BAN_MENH_AN    ("Bản Mệnh Ấn",   "\u00a7d\u00a7l",Material.AMETHYST_CLUSTER,
-                    "[BẢN MỆNH] Ấn bản mệnh: ấn pháp bảo vượt trội, buff toàn diện",
-                    "banmenthan",   "[BẢN MỆNH] Mỗi 5 phút: tự động hồi phục 10% HP + xóa 1 debuff"),
+                    "Ấn bản mệnh: ấn pháp bảo vượt trội, buff toàn diện",
+                    "banmenthan",   "Hồi phục sinh lực & thanh tẩy hiệu ứng xấu",
+                    PhaBaoTier.DE_PHAM),
 
     BAN_MENH_CHAU  ("Bản Mệnh Châu", "\u00a76\u00a7l",Material.HEART_OF_THE_SEA,
-                    "[BẢN MỆNH] Châu bản mệnh: ngọc linh khí, tăng LK tích lũy vĩnh viễn",
-                    "banmenhchau",  "[BẢN MỆNH] LK regen +50% vĩnh viễn. Cảnh giới càng cao bonus càng lớn"),
+                    "Châu bản mệnh: ngọc linh khí, tăng tốc tu luyện vĩnh viễn",
+                    "banmenhchau",  "Tốc độ hấp thu LK +35% vĩnh viễn mỗi lần luyện hóa",
+                    PhaBaoTier.TIEN_PHAM),
 
     // ══════════════════════════════════════════════════════
     //  TRẤN THIÊN GIÁP — Passive giữ trong túi giảm 50% damage
     // ══════════════════════════════════════════════════════
     TRAN_THIEN_GIAP("Trấn Thiên Giáp","\u00a76\u00a7l",Material.NETHERITE_CHESTPLATE,
-                    "[ĐẶC BIỆT] Giáp trấn thiên: giảm 50% sát thương khi giữ trong túi đồ",
-                    "tranthiengiap","[PASSIVE] Chỉ cần trong túi -> giảm 50% mọi damage. Không cần mặc!");
+                    "Giáp trấn thiên: bảo vật hộ thân cực hiếm trong túi đồ",
+                    "tranthiengiap","[PASSIVE] Giữ trong túi đồ -> giảm mạnh sát thương nhận vào!",
+                    PhaBaoTier.TIEN_PHAM);
 
     private String displayName;
     private String color;
@@ -363,6 +388,7 @@ public enum PhaBaoType {
     private String description;
     private final String abilityId;
     private String abilityDesc;
+    private PhaBaoTier minTier;
     private String itemsAdderId = "";
     private int customModelData = 0;
     private boolean dropEnabled = true;
@@ -370,8 +396,13 @@ public enum PhaBaoType {
     private boolean configDropWeight = false;
 
     PhaBaoType(String dn, String c, Material mat, String desc, String abilId, String abilDesc) {
+        this(dn, c, mat, desc, abilId, abilDesc, PhaBaoTier.DIA_PHAM);
+    }
+
+    PhaBaoType(String dn, String c, Material mat, String desc, String abilId, String abilDesc, PhaBaoTier minTier) {
         this.displayName = dn; this.color = c; this.material = mat;
         this.description = desc; this.abilityId = abilId; this.abilityDesc = abilDesc;
+        this.minTier = minTier != null ? minTier : PhaBaoTier.DIA_PHAM;
     }
 
     public String getDisplayName()  { return displayName; }
@@ -381,6 +412,7 @@ public enum PhaBaoType {
     public String getAbilityId()    { return abilityId; }
     public String getAbilityDesc()  { return abilityDesc; }
     public String getColoredName()  { return color + displayName; }
+    public PhaBaoTier getMinTier()  { return minTier; }
     public String getItemsAdderId() { return itemsAdderId; }
     public int getCustomModelData() { return customModelData; }
     public boolean isDropEnabled() { return dropEnabled; }
@@ -400,6 +432,10 @@ public enum PhaBaoType {
         itemsAdderId = section.getString("itemsadder-id", itemsAdderId).trim();
         customModelData = Math.max(0, section.getInt("custom-model-data", customModelData));
         dropEnabled = section.getBoolean("enabled", dropEnabled);
+        if (section.contains("min-tier")) {
+            try { minTier = PhaBaoTier.valueOf(section.getString("min-tier", minTier.name()).toUpperCase(java.util.Locale.ROOT)); }
+            catch (IllegalArgumentException ignored) {}
+        }
         if (section.contains("drop-weight")) {
             double weight = section.getDouble("drop-weight", dropWeight);
             dropWeight = Double.isFinite(weight) ? Math.max(0.0, Math.min(100000.0, weight)) : 1.0;

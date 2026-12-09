@@ -63,6 +63,7 @@ import com.tutien.tongmon.TongMonCommand;
 import com.tutien.tongmon.TongMonManager;
 import com.tutien.tongmon.TongMonAllianceManager;
 import com.tutien.tongmon.TongMonLandManager;
+import com.tutien.tongmon.TongMonGUI;
 import com.tutien.congphap.ConGPhapManager;
 import com.tutien.data.DaoPath;
 import com.tutien.phabao.PhaBaoType;
@@ -150,6 +151,9 @@ public class TuTienPlugin extends JavaPlugin {
     private com.tutien.tamma.TamMaManager    tamMaManager;
     private com.tutien.quest.QuestManager    questManager;
     private com.tutien.gui.TuTienGuideGUI    guideGUI;
+    private com.tutien.gui.TuTienMainMenuGUI mainMenuGUI;
+    private com.tutien.gui.AdminGUI          adminGUI;
+    private TongMonGUI                         tongMonGUI;
 
     private String prefixStr;
     private LicenseManager licenseManager;
@@ -220,6 +224,7 @@ public class TuTienPlugin extends JavaPlugin {
         tongMonManager      = new TongMonManager(this);
         tongMonAllianceManager = new TongMonAllianceManager(this, tongMonManager);
         tongMonLandManager = new TongMonLandManager(this, tongMonManager);
+        tongMonGUI         = new TongMonGUI(this);
         auraManager         = new AuraManager(this);
         alchemyManager      = new AlchemyManager(this);
         nametagManager      = new NametagManager(this);
@@ -300,6 +305,8 @@ public class TuTienPlugin extends JavaPlugin {
         swordFlightManager  = new com.tutien.sword.SwordFlightManager(this);
         petGUI              = new com.tutien.gui.TuTienPetGUI(this);
         guideGUI            = new com.tutien.gui.TuTienGuideGUI(this);
+        mainMenuGUI         = new com.tutien.gui.TuTienMainMenuGUI(this);
+        adminGUI            = new com.tutien.gui.AdminGUI(this);
         herbManager         = new HerbManager(this);
         linhChungShopCommand = new com.tutien.commands.LinhChungShopCommand(this);
         if (getCommand("linhchungshop") != null) getCommand("linhchungshop").setExecutor(linhChungShopCommand);
@@ -436,11 +443,26 @@ public class TuTienPlugin extends JavaPlugin {
         if (getCommand("trieuthu") != null)
             getCommand("trieuthu").setExecutor((sender, command, label, args) -> {
                 if (!(sender instanceof org.bukkit.entity.Player p)) return true;
-                if (args.length > 0 && (args[0].equalsIgnoreCase("toggle") || args[0].equalsIgnoreCase("trieuhoi") || args[0].equalsIgnoreCase("thuhoi"))) {
-                    petSummon.togglePet(p);
-                } else {
-                    petGUI.open(p);
+                if (args.length > 0) {
+                    String a0 = args[0].toLowerCase(java.util.Locale.ROOT);
+                    if (a0.equals("toggle") || a0.equals("trieuhoi") || a0.equals("thuhoi")) {
+                        petSummon.togglePet(p);
+                        return true;
+                    } else if (a0.equals("cong") || a0.equals("attack") || a0.equals("tancong")) {
+                        petSummon.setCombatMode(p, com.tutien.data.PetCombatMode.AGGRESSIVE);
+                        p.sendMessage(prefix() + "§c⚔ Ra lệnh Linh Thú: §fChế độ Tấn Công (Cuồng Bạo)!");
+                        return true;
+                    } else if (a0.equals("thu") || a0.equals("guard") || a0.equals("hothe")) {
+                        petSummon.setCombatMode(p, com.tutien.data.PetCombatMode.GUARDIAN);
+                        p.sendMessage(prefix() + "§b🛡 Ra lệnh Linh Thú: §fChế độ Hộ Thể!");
+                        return true;
+                    } else if (a0.equals("nghi") || a0.equals("passive") || a0.equals("dungyen")) {
+                        petSummon.setCombatMode(p, com.tutien.data.PetCombatMode.PASSIVE);
+                        p.sendMessage(prefix() + "§e🕊 Ra lệnh Linh Thú: §fChế độ Đồng Hành (Nghỉ ngơi)!");
+                        return true;
+                    }
                 }
+                petGUI.open(p);
                 return true;
             });
         if (getCommand("hocbidong") != null)
@@ -502,6 +524,7 @@ public class TuTienPlugin extends JavaPlugin {
         pm.registerEvents(combatListener,           this);
         pm.registerEvents(tongMonAllianceManager,   this);
         pm.registerEvents(tongMonLandManager,       this);
+        pm.registerEvents(tongMonGUI,               this);
         pm.registerEvents(skillSettingsGUI,         this);
         pm.registerEvents(zoneManager,              this);
         pm.registerEvents(new PlayerListener(this), this);
@@ -539,6 +562,8 @@ public class TuTienPlugin extends JavaPlugin {
         pm.registerEvents(passiveSkillManager,      this);
         pm.registerEvents(swordFlightManager,       this);
         pm.registerEvents(guideGUI,                 this);
+        pm.registerEvents(mainMenuGUI,              this);
+        pm.registerEvents(adminGUI,                 this);
         pm.registerEvents(breakthroughManager,      this);
 
         // Kiểm tra an toàn cho Boss Arena & Tribulation Cinematic
@@ -605,6 +630,7 @@ public class TuTienPlugin extends JavaPlugin {
         if (zoneManager != null) zoneManager.saveZones();
         if (swordFlightManager != null) swordFlightManager.cleanup();
         if (petSummon != null) petSummon.cleanup();
+        if (herbManager != null) herbManager.cleanupHolograms();
         if (breakthroughManager != null && breakthroughManager.getCinematic() != null) {
             breakthroughManager.getCinematic().cleanupAll();
         }
@@ -714,4 +740,7 @@ public class TuTienPlugin extends JavaPlugin {
     public com.tutien.tamma.TamMaManager    getTamMaManager()    { return tamMaManager; }
     public com.tutien.quest.QuestManager    getQuestManager()    { return questManager; }
     public com.tutien.gui.TuTienGuideGUI    getGuideGUI()        { return guideGUI; }
+    public com.tutien.gui.TuTienMainMenuGUI getMainMenuGUI()     { return mainMenuGUI; }
+    public com.tutien.gui.AdminGUI          getAdminGUI()        { return adminGUI; }
+    public TongMonGUI                         getTongMonGUI()      { return tongMonGUI; }
 }

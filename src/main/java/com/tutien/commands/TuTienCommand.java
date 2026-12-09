@@ -55,9 +55,18 @@ public class TuTienCommand implements CommandExecutor, TabCompleter {
             return true;
         }
 
-        if (args.length == 0) { showHelp(player); return true; }
+        if (args.length == 0) {
+            if (plugin.getMainMenuGUI() != null) plugin.getMainMenuGUI().open(player);
+            else showHelp(player);
+            return true;
+        }
 
         return switch (args[0].toLowerCase()) {
+            case "menu", "gui" -> {
+                if (plugin.getMainMenuGUI() != null) plugin.getMainMenuGUI().open(player);
+                else showHelp(player);
+                yield true;
+            }
             case "help", "huongdan", "guide" -> {
                 if (plugin.getGuideGUI() != null) {
                     plugin.getGuideGUI().open(player);
@@ -217,7 +226,11 @@ public class TuTienCommand implements CommandExecutor, TabCompleter {
     // ========================
     private boolean handleClassSelect(Player player, String[] args) {
         PlayerData data = plugin.getDataManager().get(player);
-        if (args.length < 2) { showClassMenu(player); return true; }
+        if (args.length < 2) {
+            if (!data.hasClass() && plugin.getMainMenuGUI() != null) plugin.getMainMenuGUI().openClassMenu(player);
+            else showClassMenu(player);
+            return true;
+        }
         if (data.hasClass()) {
             player.sendMessage(plugin.prefix() + "§cĐã chọn class §e" + data.getClassType().getDisplayName()
                     + "§c! /tutien reset xác nhận để chơi lại."); return true;
@@ -258,7 +271,9 @@ public class TuTienCommand implements CommandExecutor, TabCompleter {
             player.sendMessage(plugin.prefix() + "§cĐã chọn đạo: " + data.getDaoPath().getColoredName()); return true;
         }
         if (args.length < 2) {
-            showDaoMenu(player); return true;
+            if (plugin.getMainMenuGUI() != null) plugin.getMainMenuGUI().openDaoMenu(player);
+            else showDaoMenu(player);
+            return true;
         }
         DaoPath dao = parseDaoPath(args[1]);
         if (dao == null) { player.sendMessage(plugin.prefix() + "§cGốc tri: chính đạo hoặc ma đạo"); return true; }
@@ -299,7 +314,9 @@ public class TuTienCommand implements CommandExecutor, TabCompleter {
         player.sendMessage(plugin.msg("auto_7ff8713696"));
         player.sendMessage(plugin.msg("auto_572bbb7939"));
         player.sendMessage("  §7Class: " + (data.hasClass() ? data.getClassType().getColoredName() : "§cChưa chọn"));
-        player.sendMessage("  §7Đão:   " + (data.hasDaoPath() ? data.getDaoPath().getColoredName() : "§cChưa chọn"));
+        player.sendMessage("  §7Đạo:   " + (data.hasDaoPath() ? data.getDaoPath().getColoredName() : "§cChưa chọn"));
+        player.sendMessage("  §7Tư Chất: " + data.getTuChatColored() + " §8| §7Tốc Độ Tu: §a×"
+                + String.format("%.2f", data.calculateCultivationSpeedMultiplier()));
         player.sendMessage("  §7Cảnh giới: " + data.getStage().getFullDisplay(data.getRank()));
         player.sendMessage("  §7[" + data.getStage().getRealmColor() + data.getStage().getRealm() + "§7]");
         player.sendMessage("  §7LK: §e" + fmt(cur) + "§8/§e" + fmt(max)
@@ -533,7 +550,7 @@ public class TuTienCommand implements CommandExecutor, TabCompleter {
             if (d != null && d.hasClass()) return d.getClassType().getSkillIds();
         }
         if (n.equals("tutien")) {
-            if (args.length == 1) return Arrays.asList("help","huongdan","chon","dao","info","skill","layky","items","top","reset","admin","reroll","reroll_toc","ngukiem","linhthu","pet");
+            if (args.length == 1) return Arrays.asList("menu","help","huongdan","chon","dao","info","skill","layky","items","top","reset","admin","reroll","reroll_toc","ngukiem","linhthu","pet");
             if (args.length == 2) {
                 if (args[0].equalsIgnoreCase("layky")) {
                     PlayerData d = sender instanceof Player player ? plugin.getDataManager().get(player) : null;

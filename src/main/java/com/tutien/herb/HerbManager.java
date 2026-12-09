@@ -7,7 +7,12 @@ import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.data.Ageable;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.entity.Display;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.TextDisplay;
+import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -99,10 +104,19 @@ public class HerbManager implements Listener {
     // Chỉ những cây được gieo bằng Linh Chủng của plugin mới được xử lý như Thảo Dược.
     // Lưu location -> herb id để không nhầm cây Minecraft tự nhiên/trồng bình thường.
     private final Map<String, String> plantedHerbs = new HashMap<>();
+    private final Map<String, UUID> activeHolograms = new HashMap<>();
+    private BukkitTask hologramTask;
+    private static final String HOLO_TAG = "herb_holo";
 
-    public HerbManager(TuTienPlugin plugin) { this.plugin = plugin; reload(); }
+    public HerbManager(TuTienPlugin plugin) {
+        this.plugin = plugin;
+        purgeStaleHolograms();
+        reload();
+        startHologramLoop();
+    }
 
     public void reload() {
+        cleanupHolograms();
         herbs.clear(); blockToHerb.clear(); plantBlockToHerb.clear(); gardens.clear();
         harvestCooldown.clear(); cooldownNoticeShown.clear(); interactThrottle.clear(); waterCooldown.clear(); plantedHerbs.clear();
         loadPlantedHerbs();
@@ -294,7 +308,7 @@ public class HerbManager implements Listener {
         int amount = min + random.nextInt(max - min + 1);
         ItemStack item = createHerb(herb, amount);
         Map<Integer, ItemStack> left = player.getInventory().addItem(item);
-        left.values().forEach(it -> block.getWorld().dropItemNaturally(block.getLocation(), it));
+        left.values().forEach(it -> dropNamedHerbItem(block.getLocation(), it, herb));
 
         if (plugin.getConfig().getBoolean("herb-garden.harvest.give-linh-khi", false)) {
             long lk = (long) (data.getMaxLinhKhi() * herb.lkPct()) * amount;
@@ -317,9 +331,11 @@ public class HerbManager implements Listener {
                 }
             }
         }
-        block.getWorld().spawnParticle(Particle.ENCHANTED_HIT, block.getLocation().add(.5,1,.5),
-                10,.3,.4,.3,.08);
+        Color rgb = herbColorToRgb(herb.color());
+        block.getWorld().spawnParticle(Particle.DUST, block.getLocation().add(.5, .8, .5),
+                12, .25, .3, .25, 0, new Particle.DustOptions(rgb, 1.2f));
         block.getWorld().playSound(block.getLocation(), Sound.BLOCK_AMETHYST_CLUSTER_BREAK, .5f, 1.4f);
+        refreshSingleHologram(block);
         return true;
     }
 
@@ -358,11 +374,32 @@ public class HerbManager implements Listener {
             if (plantSeed(player, clicked, hand)) event.setCancelled(true);
             return;
         }
-        // Tưới linh khí cho cây đang trồng: lén (sneak) + tay không + chuột phải vào cây.
-        if (player.isSneaking() && (hand == null || hand.getType() == Material.AIR)
-                && plantedHerbs.containsKey(locationKey(clicked))
-                && isTrackedPlant(clicked)) {
-            if (waterPlant(player, clicked)) event.setCancelled(true);
+        String clickedKey = locationKey(clicked);
+        // Nếu là cây đã trồng trong vườn:
+        if (plantedHerbs.containsKey(clickedKey) && isTrackedPlant(clicked)) {
+            if (clicked.getBlockData() instanceof Ageable age && age.getAge() >= age.getMaximumAge()) {
+                Optional<HerbType> opt = getHerbType(plantedHerbs.get(clickedKey));
+                if (opt.isPresent()) {
+                    event.setCancelled(true);
+                    harvestPlantedDirect(player, clicked, opt.get());
+                    return;
+                }
+            }
+            // Lén + tay không -> tưới linh khí
+            if (player.isSneaking() && (hand == null || hand.getType() == Material.AIR)) {
+                if (waterPlant(player, clicked)) event.setCancelled(true);
+                return;
+            }
+        }
+        // Sneak + Click phải node trong vườn -> hái nhanh khu vực nhỏ (1.5m)
+        if (player.isSneaking() && inGarden(clicked.getLocation()) && blockToHerb.containsKey(clicked.getType())) {
+            event.setCancelled(true);
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    Block nb = clicked.getRelative(dx, 0, dz);
+                    if (blockToHerb.containsKey(nb.getType())) harvest(player, nb);
+                }
+            }
             return;
         }
         if (player.isSneaking()) return;
@@ -473,21 +510,22 @@ public class HerbManager implements Listener {
 
     /** Phá cây đang trồng: chỉ cho thu hoạch khi đã lớn hết cỡ, năng suất & phẩm chất cao hơn hái node. */
     private void harvestPlant(BlockBreakEvent event, HerbType herb) {
-        Player player = event.getPlayer();
-        Block block = event.getBlock();
+        event.setCancelled(true);
+        event.setDropItems(false);
+        harvestPlantedDirect(event.getPlayer(), event.getBlock(), herb);
+    }
+
+    private void harvestPlantedDirect(Player player, Block block, HerbType herb) {
         if (!(block.getBlockData() instanceof Ageable age)) return;
         PlayerData data = plugin.getDataManager().get(player);
         if (data == null || !data.hasClass() || !inGarden(block.getLocation())) return;
 
         if (age.getAge() < age.getMaximumAge()) {
-            event.setCancelled(true);
             player.sendMessage(plugin.prefix() + "§7Linh chủng chưa hấp thụ đủ linh khí, chưa thể thu hoạch. "
-                    + "§8(lén + chuột phải để tưới linh khí đẩy nhanh)");
+                    + "§8(ngồi + tay không + chuột phải để tưới linh khí đẩy nhanh)");
             return;
         }
 
-        event.setCancelled(true);
-        event.setDropItems(false);
         int min = plugin.getConfig().getInt("herb-garden.plant.min-amount", 2);
         int max = Math.max(min, plugin.getConfig().getInt("herb-garden.plant.max-amount", 4));
         int base = min + random.nextInt(max - min + 1);
@@ -496,7 +534,7 @@ public class HerbManager implements Listener {
 
         ItemStack item = createHerb(herb, amount, premium);
         Map<Integer, ItemStack> left = player.getInventory().addItem(item);
-        left.values().forEach(it -> block.getWorld().dropItemNaturally(block.getLocation(), it));
+        left.values().forEach(it -> dropNamedHerbItem(block.getLocation(), it, herb));
 
         if (plugin.getConfig().getBoolean("herb-garden.harvest.give-linh-khi", false)) {
             long lk = (long) (data.getMaxLinhKhi() * herb.lkPct() * (premium ? 1.5 : 1.0)) * amount;
@@ -505,13 +543,204 @@ public class HerbManager implements Listener {
         if (plugin.getQuestManager() != null) plugin.getQuestManager().onHerb(player);
         player.sendMessage(plugin.prefix() + herb.color() + "✿ Thu hoạch " + (premium ? "§6★ Thượng Phẩm §r" : "")
                 + herb.name() + " §r" + herb.color() + "×" + amount + " §7từ vườn trồng.");
-        block.getWorld().spawnParticle(Particle.ENCHANTED_HIT, block.getLocation().add(.5, .6, .5),
-                16, .35, .4, .35, .1);
+        Color rgb = herbColorToRgb(herb.color());
+        block.getWorld().spawnParticle(Particle.DUST, block.getLocation().add(.5, .6, .5),
+                18, .35, .4, .35, 0, new Particle.DustOptions(rgb, 1.4f));
         block.getWorld().playSound(block.getLocation(), Sound.BLOCK_AMETHYST_CLUSTER_BREAK, .7f, 1.6f);
-        // Sau khi thu hoạch cây trồng, xóa marker trước rồi trả ô về đúng nền của loại thảo dược đó.
-        plantedHerbs.remove(locationKey(block));
+
+        String key = locationKey(block);
+        removeHologram(key);
+        plantedHerbs.remove(key);
         savePlantedHerbs();
         block.setType(herb.plantSurface().replantBlock());
+    }
+
+    private void dropNamedHerbItem(Location loc, ItemStack stack, HerbType herb) {
+        if (loc.getWorld() == null) return;
+        Item drop = loc.getWorld().dropItemNaturally(loc.clone().add(0.5, 0.3, 0.5), stack);
+        String title = herb.color() + "✿ " + herb.name() + (stack.getAmount() > 1 ? " §e×" + stack.getAmount() : "");
+        drop.setCustomName(title);
+        drop.setCustomNameVisible(true);
+        drop.setGlowing(true);
+    }
+
+    // ========================
+    //  HOLOGRAM HIỂN THỊ TRÊN ĐẦU LINH THẢO
+    // ========================
+
+    private void startHologramLoop() {
+        if (hologramTask != null) hologramTask.cancel();
+        hologramTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tickHolograms, 20L, 30L);
+    }
+
+    private void tickHolograms() {
+        if (!plugin.getConfig().getBoolean("herb-garden.holograms.enabled", true)) {
+            if (!activeHolograms.isEmpty()) cleanupHolograms();
+            return;
+        }
+        long now = System.currentTimeMillis();
+        Set<String> visibleKeys = new HashSet<>();
+
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            Location pLoc = p.getLocation();
+            World w = pLoc.getWorld();
+            if (w == null) continue;
+            if (!isNearAnyGarden(pLoc, 16)) continue;
+
+            int px = pLoc.getBlockX(), py = pLoc.getBlockY(), pz = pLoc.getBlockZ();
+            int rx = 9, ry = 4, rz = 9;
+            for (int x = px - rx; x <= px + rx; x++) {
+                for (int z = pz - rz; z <= pz + rz; z++) {
+                    for (int y = Math.max(w.getMinHeight(), py - ry); y <= Math.min(w.getMaxHeight() - 1, py + ry); y++) {
+                        Block b = w.getBlockAt(x, y, z);
+                        if (!inGarden(b.getLocation())) continue;
+                        String k = locationKey(b);
+                        if (plantedHerbs.containsKey(k) && isTrackedPlant(b)) {
+                            Optional<HerbType> opt = getHerbType(plantedHerbs.get(k));
+                            if (opt.isPresent() && b.getBlockData() instanceof Ageable age) {
+                                visibleKeys.add(k);
+                                updateOrSpawnPlantedHolo(k, b, opt.get(), age);
+                            }
+                            continue;
+                        }
+                        HerbType wild = blockToHerb.get(b.getType());
+                        if (wild != null) {
+                            visibleKeys.add(k);
+                            updateOrSpawnWildHolo(k, b, wild, now);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Thu dọn hologram không còn người chơi ở gần hoặc cây đã biến mất
+        Iterator<Map.Entry<String, UUID>> it = activeHolograms.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<String, UUID> entry = it.next();
+            if (!visibleKeys.contains(entry.getKey())) {
+                Entity ent = Bukkit.getEntity(entry.getValue());
+                if (ent != null) ent.remove();
+                it.remove();
+            }
+        }
+    }
+
+    private boolean isNearAnyGarden(Location loc, int pad) {
+        if (!plugin.getConfig().getBoolean("herb-garden.require-garden", true)) return true;
+        for (GardenRegion r : gardens.values()) {
+            if (!loc.getWorld().getName().equals(r.world())) continue;
+            if (loc.getBlockX() >= Math.min(r.minX(), r.maxX()) - pad && loc.getBlockX() <= Math.max(r.minX(), r.maxX()) + pad
+                    && loc.getBlockZ() >= Math.min(r.minZ(), r.maxZ()) - pad && loc.getBlockZ() <= Math.max(r.minZ(), r.maxZ()) + pad) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void refreshSingleHologram(Block block) {
+        String key = locationKey(block);
+        HerbType wild = blockToHerb.get(block.getType());
+        if (wild != null && inGarden(block.getLocation())) {
+            updateOrSpawnWildHolo(key, block, wild, System.currentTimeMillis());
+        }
+    }
+
+    private void updateOrSpawnWildHolo(String key, Block block, HerbType herb, long now) {
+        long until = harvestCooldown.getOrDefault(key, 0L);
+        String line2;
+        if (until > now) {
+            long sec = Math.max(1, (until - now) / 1000L);
+            line2 = "§c⏳ Đang hồi: §e" + sec + "s";
+        } else {
+            line2 = "§a✔ Có thể hái §8(§eChuột phải§8)";
+            if (random.nextDouble() < 0.30) {
+                block.getWorld().spawnParticle(Particle.DUST, block.getLocation().add(0.5, 0.75, 0.5),
+                        1, 0.15, 0.15, 0.15, 0, new Particle.DustOptions(herbColorToRgb(herb.color()), 0.9f));
+            }
+        }
+        String text = herb.color() + "✿ " + herb.name() + " §8[Cấp " + herb.minStageOrd() + "]\n" + line2;
+        upsertTextDisplay(key, block.getLocation().add(0.5, 1.15, 0.5), text, herbColorToRgb(herb.color()));
+    }
+
+    private void updateOrSpawnPlantedHolo(String key, Block block, HerbType herb, Ageable age) {
+        int maxAge = Math.max(1, age.getMaximumAge());
+        int pct = (int) Math.round(age.getAge() * 100.0 / maxAge);
+        String line2 = age.getAge() >= maxAge
+                ? "§a§l✔ ĐÃ CHÍN! §e[Chuột phải hái]"
+                : "§7Sinh trưởng: §e" + pct + "% §8| §b[Ngồi+Phải: Tưới]";
+        String text = herb.color() + "☘ " + herb.name() + " §7(Trồng)\n" + line2;
+        if (age.getAge() >= maxAge && random.nextDouble() < 0.4) {
+            block.getWorld().spawnParticle(Particle.DUST, block.getLocation().add(0.5, 0.75, 0.5),
+                    2, 0.18, 0.18, 0.18, 0, new Particle.DustOptions(herbColorToRgb(herb.color()), 1.0f));
+        }
+        upsertTextDisplay(key, block.getLocation().add(0.5, 1.15, 0.5), text, herbColorToRgb(herb.color()));
+    }
+
+    private void upsertTextDisplay(String key, Location loc, String text, Color accent) {
+        UUID existingId = activeHolograms.get(key);
+        if (existingId != null) {
+            Entity existing = Bukkit.getEntity(existingId);
+            if (existing instanceof TextDisplay td && td.isValid()) {
+                td.setText(text);
+                return;
+            }
+            activeHolograms.remove(key);
+        }
+        if (loc.getWorld() == null) return;
+        TextDisplay td = (TextDisplay) loc.getWorld().spawn(loc, TextDisplay.class, entity -> {
+            entity.setText(text);
+            entity.setBillboard(Display.Billboard.CENTER);
+            entity.setShadowed(true);
+            entity.setSeeThrough(false);
+            entity.setPersistent(false);
+            entity.setViewRange(0.25f);
+            entity.setBackgroundColor(Color.fromARGB(135, accent.getRed() / 5, accent.getGreen() / 5, accent.getBlue() / 5));
+            entity.getPersistentDataContainer().set(new NamespacedKey(plugin, HOLO_TAG), PersistentDataType.BYTE, (byte) 1);
+        });
+        activeHolograms.put(key, td.getUniqueId());
+    }
+
+    private void removeHologram(String key) {
+        UUID id = activeHolograms.remove(key);
+        if (id != null) {
+            Entity ent = Bukkit.getEntity(id);
+            if (ent != null) ent.remove();
+        }
+    }
+
+    public void cleanupHolograms() {
+        for (UUID id : activeHolograms.values()) {
+            Entity ent = Bukkit.getEntity(id);
+            if (ent != null) ent.remove();
+        }
+        activeHolograms.clear();
+        purgeStaleHolograms();
+    }
+
+    private void purgeStaleHolograms() {
+        NamespacedKey key = new NamespacedKey(plugin, HOLO_TAG);
+        for (World w : Bukkit.getWorlds()) {
+            for (TextDisplay td : w.getEntitiesByClass(TextDisplay.class)) {
+                if (td.getPersistentDataContainer().has(key, PersistentDataType.BYTE)) {
+                    td.remove();
+                }
+            }
+        }
+    }
+
+    private Color herbColorToRgb(String code) {
+        if (code == null) return Color.LIME;
+        if (code.contains("a")) return Color.fromRGB(85, 255, 85);
+        if (code.contains("2")) return Color.fromRGB(0, 180, 0);
+        if (code.contains("c")) return Color.fromRGB(255, 85, 85);
+        if (code.contains("6")) return Color.fromRGB(255, 170, 0);
+        if (code.contains("9")) return Color.fromRGB(85, 110, 255);
+        if (code.contains("b")) return Color.fromRGB(85, 255, 255);
+        if (code.contains("e")) return Color.fromRGB(255, 255, 85);
+        if (code.contains("5")) return Color.fromRGB(185, 60, 255);
+        if (code.contains("d")) return Color.fromRGB(255, 110, 255);
+        if (code.contains("8")) return Color.fromRGB(130, 130, 145);
+        return Color.fromRGB(240, 245, 255);
     }
 
     private String locationKey(Block block) {

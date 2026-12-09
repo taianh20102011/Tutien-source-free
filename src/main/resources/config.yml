@@ -21,16 +21,23 @@ messages:
 # 2. TU LUYỆN & THIÊN KIẾP (Cultivation & Breakthrough)
 # ------------------------------------------------------------------------------
 cultivation:
-  linh-khi-per-mob: 80
-  linh-khi-per-player-kill: 500
+  # Hệ số giảm tốc tu luyện toàn cục (0.40 = chậm hơn 60%, dựa vào Tư Chất & Linh Căn để tăng tốc)
+  global-lk-rate-multiplier: 0.40
+  linh-khi-per-mob: 35
+  linh-khi-per-player-kill: 250
   boss-min-health: 150.0
-  linh-khi-per-boss-kill: 2000
-  linh-khi-per-herb: 150
-  linh-khi-afk-rate: 8
-  stage-lk-rate-nerf: 0.99
+  linh-khi-per-boss-kill: 1200
+  linh-khi-per-herb: 60
+  linh-khi-afk-rate: 4
+  # Mỗi đại cảnh giới tăng thêm sẽ giảm tốc hấp thụ tự nhiên theo công thức (0.94 ^ stageOrdinal)
+  stage-lk-rate-nerf: 0.94
 
   meditation:
-    lk-per-second: 28
+    base-percent: 0.0012
+    stage-step-percent: 0.0001
+    max-percent: 0.0040
+    linh-mach-zone-mult: 2.0
+    lk-per-second: 12
     linh-mach-multiplier: 3.5
     si-vuong-multiplier: 6.0
 
@@ -185,6 +192,38 @@ skills:
 phabao:
   drop-rate-multiplier: 1.0
   max-phabao-per-player: 6
+  require-stage-for-full-power: true
+  drops:
+    enabled: true
+    # Tắt hoàn toàn rơi Pháp Bảo từ mob vanilla (chỉ rơi ở MythicMobs được chỉ định)
+    allow-vanilla-mobs: false
+    allow-all-mythicmobs: false
+    default-mythic-drop-chance: 0.08
+    mythic-mobs:
+      TT_BossToiThuong:
+        chance: 0.85
+        min-tier: DE_PHAM
+        max-tier: TIEN_PHAM
+      TT_KiepNan_WitherSkeleton:
+        chance: 0.12
+        min-tier: DIA_PHAM
+        max-tier: HA_PHAM
+      TT_KiepNan_Wither:
+        chance: 0.25
+        min-tier: HA_PHAM
+        max-tier: TRUNG_PHAM
+      TT_VeThan_Warden:
+        chance: 0.35
+        min-tier: TRUNG_PHAM
+        max-tier: THUONG_PHAM
+      TT_SongVeThan:
+        chance: 0.45
+        min-tier: THUONG_PHAM
+        max-tier: DE_PHAM
+      TT_TuyetDinh_Boss:
+        chance: 0.65
+        min-tier: DE_PHAM
+        max-tier: TIEN_PHAM
   # Trong so RIENG cho tung loai Phap Bao khi random roi (mac dinh 1.0 = nhu
   # nhau cho MOI loai neu khong khai bao o day). So cang NHO = cang HIEM; 0
   # = loai han khoi vong random (khong bao gio roi). Ten loai lay tu enum
@@ -1069,6 +1108,8 @@ alchemy:
 herb-garden:
   enabled: true
   require-garden: true
+  holograms:
+    enabled: true
   harvest:
     node-respawn-seconds: 30
     min-amount: 1
@@ -1851,7 +1892,7 @@ linh-thu:
       mode: MYTHICMOBS
       mythicmobs-id: "TT_Pet_DaiThanh"
       mythicmobs-level: 5
-      entity-type: ENDER_DRAGON
+      entity-type: PHANTOM
       simplepets-type: wolf
       display-name: "Thánh Vực Long"
       flies: true
@@ -1941,7 +1982,7 @@ linh-thu:
       mode: MYTHICMOBS
       mythicmobs-id: "TT_Pet_ThaiAt"
       mythicmobs-level: 6
-      entity-type: ENDER_DRAGON
+      entity-type: VEX
       simplepets-type: wolf
       display-name: "Thái Ất Linh Long"
       flies: true
@@ -1977,7 +2018,7 @@ linh-thu:
       mode: MYTHICMOBS
       mythicmobs-id: "TT_Pet_TienDe"
       mythicmobs-level: 7
-      entity-type: ENDER_DRAGON
+      entity-type: BLAZE
       simplepets-type: wolf
       display-name: "Tiên Đế Thần Long"
       flies: true
@@ -2031,7 +2072,7 @@ linh-thu:
       mode: MYTHICMOBS
       mythicmobs-id: "TT_Pet_ThienDe"
       mythicmobs-level: 8
-      entity-type: ENDER_DRAGON
+      entity-type: PHANTOM
       simplepets-type: wolf
       display-name: "Thiên Đế Kim Long"
       flies: true
@@ -2049,7 +2090,7 @@ linh-thu:
       mode: MYTHICMOBS
       mythicmobs-id: "TT_Pet_HonNguyen"
       mythicmobs-level: 8
-      entity-type: ENDER_DRAGON
+      entity-type: BLAZE
       simplepets-type: wolf
       display-name: "Hỗn Nguyên Thánh Long"
       flies: true
@@ -2067,7 +2108,7 @@ linh-thu:
       mode: MYTHICMOBS
       mythicmobs-id: "TT_Pet_VoThuongChiTon"
       mythicmobs-level: 9
-      entity-type: ENDER_DRAGON
+      entity-type: BREEZE
       simplepets-type: wolf
       display-name: "Vô Thượng Tổ Long"
       flies: true

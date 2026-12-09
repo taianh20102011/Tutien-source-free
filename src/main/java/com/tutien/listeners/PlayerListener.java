@@ -73,6 +73,8 @@ public class PlayerListener implements Listener {
                     plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
                         plugin.getLinhCanManager().revealLinhCan(player, data);
                         data.setLinhCanRevealed(true);
+                        player.sendMessage(plugin.prefix() + "§e✧ Tư Chất Bẩm Sinh: " + data.getTuChatColored()
+                                + " §8| §7Tốc Độ Tu Luyện: §a×" + String.format("%.2f", data.calculateCultivationSpeedMultiplier()));
                         plugin.getDataManager().save(data);
                     }, 40L);
                 }, 20L);

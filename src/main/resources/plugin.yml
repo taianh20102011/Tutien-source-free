@@ -12,7 +12,7 @@ commands:
   # ======= LỆNH CHÍNH =======
   tutien:
     description: "Lệnh chính Tu Tiên (chọn môn phái, đạo, thông tin, bảng xếp hạng...)"
-    usage: "/tutien <chon|dao|info|skill|layky|items|phabao|reroll|reroll_toc|top|help>"
+    usage: "/tutien [menu|chon|dao|info|skill|layky|items|phabao|reroll|reroll_toc|top|help]"
     aliases: [tt, tx]
 
   vuottamma:
@@ -108,7 +108,7 @@ commands:
 
   trieuthu:
     description: "Triệu hồi hoặc thu hồi Linh Thú đồng hành tác chiến"
-    usage: "/trieuthu"
+    usage: "/trieuthu [cong|thu|nghi|mode]"
     aliases: [ls, linhthu, pet]
 
   hocbidong:
@@ -150,7 +150,7 @@ commands:
   # ======= TÔNG MÔN =======
   tongmon:
     description: "Hệ thống Tông Môn / Bang Hội tu tiên"
-    usage: "/tongmon <tao|info|moi|kick|roi|rank|kho>"
+    usage: "/tongmon [gui|tao|info|moi|kick|roi|rank|kho|dat|lienminh]"
     aliases: [tm, sect]
 
   congphap:
@@ -187,7 +187,7 @@ commands:
   # ======= QUẢN TRỊ VIÊN (ADMIN) =======
   ttadmin:
     description: "Toàn bộ lệnh quản trị hệ thống Tu Tiên (Admin / OP)"
-    usage: "/ttadmin <help|info|set|give|reset|heal|maxlk|dotpha|zone|bloodmoon|worldboss|season|reload>"
+    usage: "/ttadmin [gui|help|info|set|give|reset|heal|maxlk|dotpha|zone|bloodmoon|worldboss|season|vuon|thao|reload]"
     permission: tutien.admin
     aliases: [tta]
 

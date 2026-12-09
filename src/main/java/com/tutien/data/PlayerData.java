@@ -31,6 +31,9 @@ public class PlayerData {
     private TocType toc = null;
     private boolean tocRevealed = false;
 
+    // === TU CHAT (Aptitude 1..100) ===
+    private int tuChat = 0;
+
     // === BREAKTHROUGH STATE ===
     private boolean pendingBreakthrough = false;
     private boolean inBreakthroughTrial = false;
@@ -93,30 +96,55 @@ public class PlayerData {
 
     // ====== LINH KHI ======
 
-    public void addLinhKhi(long amount) {
-        if (classType == ClassType.PHAP_TU)  amount = (long)(amount * 1.30);
-        if (!linhCan.isEmpty()) amount = (long)(amount * LinhCanGrade.combinedLkBonus(linhCan) * LinhCanGrade.fromCount(linhCan.size()).getLkMultiplier());
-        if (daoPath != null) amount = (long) (amount * daoPath.getLkMult());
-        com.tutien.TuTienPlugin plugin = com.tutien.TuTienPlugin.getInstance();
-        if (plugin != null && plugin.getConGPhapManager() != null) {
-            amount = (long) (amount * plugin.getConGPhapManager().getLinhKhiMultiplier(this));
+    /** Tốc độ tu luyện tổng hợp dựa trên nerf toàn cục, cảnh giới, tư chất, linh căn, tộc, tông môn, công pháp... */
+    public double calculateCultivationSpeedMultiplier() {
+        TuTienPlugin plugin = TuTienPlugin.getInstance();
+        double globalNerf = plugin != null ? plugin.getConfig().getDouble("cultivation.global-lk-rate-multiplier", 0.40) : 0.40;
+        double stageNerfBase = plugin != null ? plugin.getConfig().getDouble("cultivation.stage-lk-rate-nerf", 0.94) : 0.94;
+        double stageNerf = stage != null ? Math.max(0.15, Math.pow(stageNerfBase, stage.ordinal())) : 1.0;
+
+        double m = Math.max(0.05, globalNerf) * stageNerf;
+        m *= getTuChatMultiplier();
+        if (classType == ClassType.PHAP_TU) m *= 1.25;
+        if (!linhCan.isEmpty()) {
+            m *= LinhCanGrade.combinedLkBonus(linhCan) * LinhCanGrade.fromCount(linhCan.size()).getLkMultiplier();
         }
-        // Ban Menh Chau: +50%/cap, toi da 10 cap (+500%)
+        if (toc != null) m *= toc.getLkMult();
+        if (daoPath != null) m *= daoPath.getLkMult();
+        if (plugin != null && plugin.getConGPhapManager() != null) {
+            m *= plugin.getConGPhapManager().getLinhKhiMultiplier(this);
+        }
+        if (plugin != null && plugin.getTongMonManager() != null) {
+            var tm = plugin.getTongMonManager().getTongMon(uuid);
+            if (tm != null) m *= (1.0 + tm.getLkBonus());
+        }
+        if (hasBuff("lktichtan_double")) m *= 2.0;
+        // Ban Menh Chau: +35%/cap, toi da 10 cap (+350%)
         int chauLvl = getExtraInt("banmenh_chau_lvl", 0);
-        if (chauLvl > 0) amount = (long)(amount * (1.0 + chauLvl * 0.5));
+        if (chauLvl > 0) m *= (1.0 + chauLvl * 0.35);
         // Season: class manh nhat mua nay tu luyen nhanh hon
         com.tutien.season.SeasonManager sm = season();
-        if (sm != null) amount = (long)(amount * sm.getClassCultivationMultiplier(classType));
+        if (sm != null) m *= sm.getClassCultivationMultiplier(classType);
+        return Math.max(0.02, m);
+    }
 
-        long max = getMaxLinhKhi();
-        // CHAN LK O MAX - khong cho vuot qua, tranh tran so o canh gioi cao
-        // (trước đây không có giới hạn này khiến thành LK "mất kiểm soát" khi thiền định lâu)
-        if (max > 0) {
-            linhKhi = Math.min(max, linhKhi + amount);
-        } else {
-            linhKhi += amount;
+    public void addLinhKhi(long amount) {
+        if (amount > 0) {
+            long scaled = Math.round(amount * calculateCultivationSpeedMultiplier());
+            amount = Math.max(1L, scaled);
         }
-        totalLinhKhiEarned += Math.max(0, amount);
+        addRawLinhKhi(amount);
+    }
+
+    /** Cộng/trừ Linh Khí trực tiếp không qua hệ số tốc độ (dùng cho Admin / hoàn trả / khấu trừ). */
+    public void addRawLinhKhi(long amount) {
+        long max = getMaxLinhKhi();
+        if (max > 0) {
+            linhKhi = Math.max(0L, Math.min(max, linhKhi + amount));
+        } else {
+            linhKhi = Math.max(0L, linhKhi + amount);
+        }
+        if (amount > 0) totalLinhKhiEarned += amount;
     }
 
     public long getMaxLinhKhi() { return stage.getMaxLinhKhiForRank(rank); }
@@ -213,7 +241,55 @@ public class PlayerData {
         double hp = 20.0 * stage.getHealthMultiplier(rank);
         if (classType == ClassType.THE_TU && isModuleEnabled("the_chat")) hp *= 10.0;
         if (hasPassive("HP")) hp *= (1.0 + passiveOrdinalBonus());
+        TuTienPlugin plugin = TuTienPlugin.getInstance();
+        if (plugin != null && plugin.getPhaBaoManager() != null) {
+            org.bukkit.entity.Player online = org.bukkit.Bukkit.getPlayer(uuid);
+            if (online != null) {
+                hp *= plugin.getPhaBaoManager().getPassiveHpMult(online);
+            }
+        }
         return Math.min(hp, 2048);
+    }
+
+    public int getTuChat() {
+        if (tuChat <= 0) tuChat = rollRandomTuChat();
+        return tuChat;
+    }
+    public void setTuChat(int tc) {
+        this.tuChat = Math.max(1, Math.min(100, tc));
+    }
+    public boolean hasTuChat() { return tuChat > 0; }
+    public int rollRandomTuChat() {
+        double r = java.util.concurrent.ThreadLocalRandom.current().nextDouble();
+        if (r < 0.02) return 95 + java.util.concurrent.ThreadLocalRandom.current().nextInt(6);  // 2%: 95-100 Vạn Cổ Vô Nhất
+        if (r < 0.10) return 80 + java.util.concurrent.ThreadLocalRandom.current().nextInt(15); // 8%: 80-94 Yêu Nghiệt
+        if (r < 0.30) return 60 + java.util.concurrent.ThreadLocalRandom.current().nextInt(20); // 20%: 60-79 Thiên Tài
+        if (r < 0.68) return 35 + java.util.concurrent.ThreadLocalRandom.current().nextInt(25); // 38%: 35-59 Lương Tư
+        return 10 + java.util.concurrent.ThreadLocalRandom.current().nextInt(25);               // 32%: 10-34 Phàm Tư
+    }
+    public String getTuChatGradeName() {
+        int tc = getTuChat();
+        if (tc >= 95) return "Vạn Cổ Vô Nhất";
+        if (tc >= 80) return "Yêu Nghiệt";
+        if (tc >= 60) return "Thiên Tài";
+        if (tc >= 35) return "Lương Tư";
+        return "Phàm Tư";
+    }
+    public String getTuChatColored() {
+        int tc = getTuChat();
+        if (tc >= 95) return "§6§lVạn Cổ Vô Nhất §e(" + tc + "/100)";
+        if (tc >= 80) return "§d§lYêu Nghiệt §e(" + tc + "/100)";
+        if (tc >= 60) return "§bThiên Tài §e(" + tc + "/100)";
+        if (tc >= 35) return "§aLương Tư §e(" + tc + "/100)";
+        return "§7Phàm Tư §8(" + tc + "/100)";
+    }
+    public double getTuChatMultiplier() {
+        int tc = getTuChat();
+        if (tc >= 95) return 2.10;
+        if (tc >= 80) return 1.65;
+        if (tc >= 60) return 1.25;
+        if (tc >= 35) return 0.90;
+        return 0.55;
     }
 
     public double getBreakthroughDifficulty() {
@@ -450,10 +526,12 @@ public class PlayerData {
     public long   getExtraLong(String key, long def)     { Object v = extraData.get(key); return v instanceof Number n ? n.longValue() : def; }
     public int    getExtraInt (String key, int def)      { Object v = extraData.get(key); return v instanceof Number n ? n.intValue()  : def; }
     public String getExtraStr (String key, String def)   { Object v = extraData.get(key); return v instanceof String  s ? s : def; }
+    public double getExtraDouble(String key, double def) { Object v = extraData.get(key); return v instanceof Number n ? n.doubleValue() : def; }
     public boolean getExtraBool(String key, boolean def) { Object v = extraData.get(key); return v instanceof Boolean b ? b : def; }
 
     public void setExtraLong (String key, long val)    { extraData.put(key, val); }
     public void setExtraInt  (String key, int val)     { extraData.put(key, val); }
+    public void setExtraDouble(String key, double val) { extraData.put(key, val); }
     public void setExtraStr  (String key, String val)  { if (val == null) extraData.remove(key); else extraData.put(key, val); }
     public void setExtraBool (String key, boolean val) { extraData.put(key, val); }
     public void addExtraLong (String key, long delta)  { extraData.put(key, getExtraLong(key, 0L) + delta); }

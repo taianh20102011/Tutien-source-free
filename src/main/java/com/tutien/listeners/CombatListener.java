@@ -114,9 +114,22 @@ public class CombatListener implements Listener {
             double pbDef = plugin.getPhaBaoManager().getPassiveDefMult(defender);
             if (pbDef > 1.0) event.setDamage(event.getDamage() / pbDef);
 
-            // Phabao Ho The active shield
+            // Phabao active shield theo bậc phẩm giai thực tế
             if (defData.hasBuff("phabao_shield")) {
-                event.setDamage(event.getDamage() * 0.5);
+                double pct = Math.max(0.10, Math.min(0.85, defData.getExtraDouble("pb_shield_pct", 0.40)));
+                event.setDamage(event.getDamage() * (1.0 - pct));
+            }
+            if (defData.hasBuff("thietbi_shield")) {
+                double pct = Math.max(0.20, Math.min(0.85, defData.getExtraDouble("pb_thietbi_pct", 0.55)));
+                event.setDamage(event.getDamage() * (1.0 - pct));
+            }
+            if (defData.hasBuff("baothanh_shield")) {
+                double pct = Math.max(0.20, Math.min(0.85, defData.getExtraDouble("pb_baothanh_pct", 0.50)));
+                event.setDamage(event.getDamage() * (1.0 - pct));
+            }
+            if (defData.hasBuff("linh_khu_shield")) {
+                double pct = Math.max(0.15, Math.min(0.75, defData.getExtraDouble("pb_linhkhu_pct", 0.35)));
+                event.setDamage(event.getDamage() * (1.0 - pct));
             }
 
             // ─── TRẤN THIÊN GIÁP: chỉ cần trong túi → giảm 50% damage ───
@@ -175,8 +188,9 @@ public class CombatListener implements Listener {
                 event.setDamage(event.getDamage() * 0.75);
             }
 
-            // Kim Cương Bất Hoại & Bạch Ngọc Bất Tử
-            if (defData.hasBuff("kimcuong_invincible") || defData.hasBuff("bachngoc_invincible")) {
+            // Kim Cương Bất Hoại & Bạch Ngọc Bất Tử & Chiêu Thiên Kinh
+            if (defData.hasBuff("kimcuong_invincible") || defData.hasBuff("bachngoc_invincible")
+                    || defData.hasBuff("chieuthien_invincible")) {
                 event.setDamage(0);
                 return;
             }
@@ -206,7 +220,8 @@ public class CombatListener implements Listener {
                         defender.getLocation().add(0, 1, 0), 15, 0.3, 0.3, 0.3, 0.2);
                     defender.sendMessage(plugin.prefix() + "§7⚡ Phản Đòn §c" + (int)counterDmg + " §7sát thương!");
                 } else if (defData.hasBuff("vanlinh_reflect")) {
-                    double counterDmg = event.getDamage() * 0.5;
+                    double reflectRate = Math.max(0.15, Math.min(1.0, defData.getExtraDouble("pb_vanlinh_reflect", 0.35)));
+                    double counterDmg = event.getDamage() * reflectRate;
                     atk.damage(counterDmg, defender);
                     defender.getWorld().spawnParticle(Particle.CRIT,
                         defender.getLocation().add(0, 1, 0), 8, 0.3, 0.3, 0.3, 0.15);
@@ -272,7 +287,9 @@ public class CombatListener implements Listener {
         // Zone bonus
         double zoneMult = plugin.getZoneManager() != null
             ? plugin.getZoneManager().getLKMultiplier(killer.getLocation()) : 1.0;
+        long beforeLk = data.getLinhKhi();
         data.addLinhKhi((long)(gain * uyapMult * zoneMult));
+        long actualGained = Math.max(0L, data.getLinhKhi() - beforeLk);
 
         // === THUONG TIEN (100% khi giet quai) ===
         long tienAmount = plugin.getTienManager().calculateMobDrop(dead, data);
@@ -280,21 +297,8 @@ public class CombatListener implements Listener {
             plugin.getTienManager().give(killer, tienAmount);
         }
 
-        // === DROP PHAP BAO (5% chance) - CAP THANG VAO TUI DO ===
-        if (random.nextInt(20) == 0) {
-            var pb = plugin.getPhaBaoManager().randomPhaBao(data.getStage().ordinal());
-            if (pb != null) {
-                // Cap thang vao inventory thay vi drop xuong dat (tranh bi nguoi khac lay)
-                var leftover = killer.getInventory().addItem(pb);
-                if (leftover.isEmpty()) {
-                    killer.sendMessage(plugin.prefix() + "§6◉ Pháp Bảo rơi vào túi đồ!");
-                } else {
-                    // Inventory day -> drop xuong dat nhung thong bao ro rang
-                    dead.getWorld().dropItemNaturally(dead.getLocation(), pb);
-                    killer.sendMessage(plugin.prefix() + "§6◉ Pháp Bảo rơi ra đất (túi đồ đầy)! Nhanh lấy lên!");
-                }
-            }
-        }
+        // === DROP PHAP BAO (Tắt hoàn toàn mob vanilla; chỉ rơi từ MythicMobs chỉ định) ===
+        plugin.getPhaBaoManager().tryDropForKill(killer, dead, data);
 
         // Update info item
         if (killer.isOnline()) plugin.getSkillItemManager().updateInfoItem(killer, data);
@@ -304,7 +308,7 @@ public class CombatListener implements Listener {
         long cur = data.getLinhKhi();
         double pct = max > 0 ? (double) cur / max * 100 : 0;
         killer.sendMessage(plugin.prefix()
-            + "§e+" + fmt(gain) + " LK §7| "
+            + "§e+" + fmt(actualGained > 0 ? actualGained : gain) + " LK §7| "
             + data.getStage().getColor() + fmt(cur) + "§8/§e" + fmt(max)
             + " §7(" + String.format("%.1f", pct) + "%)");
 

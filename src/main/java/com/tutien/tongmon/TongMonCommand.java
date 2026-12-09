@@ -24,7 +24,11 @@ public class TongMonCommand implements CommandExecutor, TabCompleter {
             tm.toggleRecruitment(player);
             return true;
         }
-        if (args.length == 0) { showHelp(player, tm); return true; }
+        if (args.length == 0) {
+            if (plugin.getTongMonGUI() != null) plugin.getTongMonGUI().open(player);
+            else showHelp(player, tm);
+            return true;
+        }
 
         return switch (args[0].toLowerCase()) {
 
@@ -195,6 +199,16 @@ public class TongMonCommand implements CommandExecutor, TabCompleter {
                 yield true;
             }
 
+            case "gui", "menu" -> {
+                if (plugin.getTongMonGUI() != null) plugin.getTongMonGUI().open(player);
+                else showHelp(player, tm);
+                yield true;
+            }
+
+            case "help", "lenh" -> {
+                showHelp(player, tm); yield true;
+            }
+
             case "info" -> {
                 tm.showInfo(player); yield true;
             }
@@ -254,10 +268,18 @@ public class TongMonCommand implements CommandExecutor, TabCompleter {
         switch (args[1].toLowerCase(Locale.ROOT)) {
             case "pos1" -> land.setPosition(player, 1);
             case "pos2" -> land.setPosition(player, 2);
+            case "chiem", "claim" -> {
+                int r = 15;
+                if (args.length >= 3) {
+                    try { r = Integer.parseInt(args[2]); } catch (NumberFormatException ignored) {}
+                }
+                land.selectRadius(player, r);
+            }
+            case "vien", "hienthi", "border", "show" -> land.toggleBorderView(player);
             case "thue", "rent" -> land.rent(player);
             case "giahan", "renew" -> land.renew(player);
             case "xem", "info" -> land.showInfo(player);
-            default -> player.sendMessage("§6Địa Bàn: /tongmon dat <pos1|pos2|thue|giahan|xem>");
+            default -> player.sendMessage("§6Địa Bàn: /tongmon dat <pos1|pos2|chiem [r]|vien|thue|giahan|xem>");
         }
     }
 
@@ -314,11 +336,11 @@ public class TongMonCommand implements CommandExecutor, TabCompleter {
     @Override
     public List<String> onTabComplete(CommandSender s, Command cmd, String a, String[] args) {
         if (args.length == 1) return Arrays.asList(
-            "tao","info","moi","chap","kick","cap","roi","giaithe",
+            "gui","help","tao","info","moi","chap","kick","cap","roi","giaithe",
             "thongbao","kho","motadoi","mausac","chuyengiao","danhsach",
             "ungtuyen","don","duyet","tuchoi","lienminh","dat");
         if (args.length == 2 && args[0].equalsIgnoreCase("kho")) return Arrays.asList("xem","nap");
-        if (args.length == 2 && args[0].equalsIgnoreCase("dat")) return Arrays.asList("pos1","pos2","thue","giahan","xem");
+        if (args.length == 2 && args[0].equalsIgnoreCase("dat")) return Arrays.asList("pos1","pos2","chiem","vien","thue","giahan","xem");
         if (args.length == 2 && args[0].equalsIgnoreCase("lienminh")) return Arrays.asList("gui","moi","chap","tuchoi","pvp","dat","list");
         if (args.length == 3 && args[0].equalsIgnoreCase("lienminh") && Arrays.asList("pvp","dat").contains(args[1].toLowerCase(Locale.ROOT))) return Arrays.asList("on","off");
         if (args.length == 3 && args[0].equalsIgnoreCase("cap"))

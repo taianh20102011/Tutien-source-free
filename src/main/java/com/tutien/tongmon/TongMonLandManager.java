@@ -2,7 +2,10 @@ package com.tutien.tongmon;
 
 import com.tutien.TuTienPlugin;
 import org.bukkit.Bukkit;
+import org.bukkit.Color;
 import org.bukkit.Location;
+import org.bukkit.Particle;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
@@ -47,8 +50,11 @@ public final class TongMonLandManager implements Listener {
     private YamlConfiguration settings;
     private final Map<String, Land> lands = new LinkedHashMap<>();
     private final Map<UUID, Selection> selections = new HashMap<>();
+    private final Set<UUID> alwaysShowBorders = new HashSet<>();
+    private final Map<UUID, Long> previewBordersUntil = new HashMap<>();
     private final Set<UUID> warnedMove = new HashSet<>();
     private final Map<UUID, Long> lastProtectionMessage = new HashMap<>();
+    private final Map<UUID, String> insideTerritory = new HashMap<>();
 
     public TongMonLandManager(TuTienPlugin plugin, TongMonManager tongMonManager) {
         this.plugin = plugin; this.tongMonManager = tongMonManager;
@@ -59,6 +65,13 @@ public final class TongMonLandManager implements Listener {
         // Native claims are reconciled after all soft-dependencies have completed startup.
         Bukkit.getScheduler().runTaskLater(plugin, this::ensureNativeProtectionForLoadedLands, 1L);
         Bukkit.getScheduler().runTaskTimer(plugin, this::purgeExpiredLands, 20L, 1200L);
+        Bukkit.getScheduler().runTaskTimer(plugin, this::tickVisualBorders, 20L, 12L);
+    }
+
+    public Land getLand(String tongMonId) {
+        if (tongMonId == null) return null;
+        Land l = lands.get(tongMonId);
+        return (l != null && l.expiresAt > System.currentTimeMillis()) ? l : null;
     }
 
     public void setPosition(Player player, int slot) {
@@ -68,6 +81,53 @@ public final class TongMonLandManager implements Listener {
         if (slot == 1) selection.first = point; else selection.second = point;
         player.sendMessage(plugin.prefix() + "§aĐã đặt vị trí " + (slot == 1 ? "§e1" : "§e2")
                 + "§a tại §f" + point.world + " " + point.x + " " + point.y + " " + point.z + "§a.");
+        if (selection.first != null && selection.second != null && selection.first.world.equals(selection.second.world)) {
+            int w = Math.abs(selection.second.x - selection.first.x) + 1;
+            int d = Math.abs(selection.second.z - selection.first.z) + 1;
+            long cost = Math.max(0L, settings.getLong("land.rent-cost", 50000L));
+            player.sendMessage(plugin.prefix() + "§7Kích thước chọn: §e" + w + " × " + d + " §7block | Phí thuê: §6" + cost + " LT §7(§e/tongmon dat thue§7)");
+        }
+        previewBordersUntil.put(player.getUniqueId(), System.currentTimeMillis() + 25_000L);
+        renderPlayerBorders(player);
+    }
+
+    /** Đặt nhanh 2 góc hình vuông quanh người chơi (radius = nửa cạnh, mặc định 15 -> 31x31). */
+    public void selectRadius(Player player, int radius) {
+        int maxSide = Math.max(8, Math.min(128, settings.getInt("land.max-side", 64)));
+        int maxHalf = (maxSide - 1) / 2;
+        int r = Math.max(4, Math.min(maxHalf, radius));
+        Location loc = player.getLocation();
+        World w = loc.getWorld();
+        if (w == null) return;
+        int minY = Math.max(w.getMinHeight(), loc.getBlockY() - 20);
+        int maxY = Math.min(w.getMaxHeight() - 1, loc.getBlockY() + 60);
+        Selection selection = selections.computeIfAbsent(player.getUniqueId(), ignored -> new Selection());
+        selection.first = new Point(w.getName(), loc.getBlockX() - r, minY, loc.getBlockZ() - r);
+        selection.second = new Point(w.getName(), loc.getBlockX() + r, maxY, loc.getBlockZ() + r);
+        int side = r * 2 + 1;
+        long cost = Math.max(0L, settings.getLong("land.rent-cost", 50000L));
+        player.sendMessage(plugin.prefix() + "§a✦ Đã đánh dấu phạm vi §e" + side + "×" + side + " §aquanh bạn! Dùng §e/tongmon dat thue §ađể xác nhận (Phí: §6" + cost + " LT§a).");
+        previewBordersUntil.put(player.getUniqueId(), System.currentTimeMillis() + 30_000L);
+        renderPlayerBorders(player);
+    }
+
+    public boolean toggleBorderView(Player player) {
+        UUID id = player.getUniqueId();
+        if (alwaysShowBorders.remove(id)) {
+            previewBordersUntil.remove(id);
+            player.sendMessage(plugin.prefix() + "§7Đã §ctắt §7hiển thị viền phạm vi Tông Môn.");
+            return false;
+        }
+        alwaysShowBorders.add(id);
+        player.sendMessage(plugin.prefix() + "§aĐã §ebật §ahiển thị viền phạm vi địa bàn Tông Môn bằng hạt sáng!");
+        renderPlayerBorders(player);
+        return true;
+    }
+
+    public boolean isShowingBorders(UUID playerId) {
+        if (alwaysShowBorders.contains(playerId)) return true;
+        Long until = previewBordersUntil.get(playerId);
+        return until != null && until > System.currentTimeMillis();
     }
 
     public boolean rent(Player player) {
@@ -137,8 +197,10 @@ public final class TongMonLandManager implements Listener {
         }
         lands.put(tm.getId(), candidate);
         tongMonManager.save(); save();
+        previewBordersUntil.put(player.getUniqueId(), System.currentTimeMillis() + 25_000L);
+        renderPlayerBorders(player);
         player.sendMessage(plugin.prefix() + "§aĐã thuê địa bàn Tông Môn trong §e" + days + " ngày§a. Phí: §e" + cost + "§a.");
-        player.sendMessage(plugin.prefix() + "§7Người ngoài không thể phá/đặt block; quyền đi vào vùng được điều khiển bởi thỏa thuận liên minh.");
+        player.sendMessage(plugin.prefix() + "§7Người ngoài không thể phá/đặt block; đã hiển thị viền phạm vi màu xanh lục quanh lãnh địa.");
         return true;
     }
 
@@ -174,6 +236,90 @@ public final class TongMonLandManager implements Listener {
         player.sendMessage("§7Thế giới: §e" + land.world + " §7| Còn: §e" + days + " ngày");
         player.sendMessage("§7Góc: §f(" + land.minX + "," + land.minY + "," + land.minZ + ") → (" + land.maxX + "," + land.maxY + "," + land.maxZ + ")");
         player.sendMessage("§7Kích thước: §e" + land.width() + " × " + land.depth() + "§7 blocks");
+        previewBordersUntil.put(player.getUniqueId(), System.currentTimeMillis() + 20_000L);
+        renderPlayerBorders(player);
+        player.sendMessage("§8(Đã bật viền ánh sáng quanh địa bàn trong 20 giây; dùng §e/tongmon dat vien §8để bật/tắt cố định)");
+    }
+
+    private void tickVisualBorders() {
+        long now = System.currentTimeMillis();
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            UUID id = p.getUniqueId();
+            Long until = previewBordersUntil.get(id);
+            if (until != null && until <= now) previewBordersUntil.remove(id);
+            if (isShowingBorders(id)) {
+                renderPlayerBorders(p);
+            }
+        }
+    }
+
+    private void renderPlayerBorders(Player player) {
+        World w = player.getWorld();
+        Location pLoc = player.getLocation();
+        int baseY = pLoc.getBlockY();
+
+        // 1. Preview selection box (Aqua + Gold corners)
+        Selection sel = selections.get(player.getUniqueId());
+        if (sel != null && sel.first != null && sel.first.world.equals(w.getName())) {
+            if (sel.second != null && sel.second.world.equals(w.getName())) {
+                int minX = Math.min(sel.first.x, sel.second.x), maxX = Math.max(sel.first.x, sel.second.x) + 1;
+                int minZ = Math.min(sel.first.z, sel.second.z), maxZ = Math.max(sel.first.z, sel.second.z) + 1;
+                drawBoxParticles(player, w, minX, maxX, minZ, maxZ, baseY, Color.fromRGB(80, 220, 255), Particle.END_ROD);
+            } else {
+                drawPillar(player, w, sel.first.x + 0.5, sel.first.z + 0.5, baseY, Color.fromRGB(255, 215, 0), Particle.END_ROD);
+            }
+        }
+
+        // 2. Active claims within nearby distance (~96 blocks)
+        TongMon myTm = tongMonManager.getTongMon(player.getUniqueId());
+        long now = System.currentTimeMillis();
+        for (Land l : lands.values()) {
+            if (l.expiresAt <= now || !l.world.equals(w.getName())) continue;
+            if (pLoc.getBlockX() < l.minX - 80 || pLoc.getBlockX() > l.maxX + 80
+                    || pLoc.getBlockZ() < l.minZ - 80 || pLoc.getBlockZ() > l.maxZ + 80) continue;
+            boolean own = myTm != null && myTm.getId().equals(l.tongMonId);
+            Color col = own ? Color.fromRGB(85, 255, 110) : Color.fromRGB(255, 90, 90);
+            Particle corner = own ? Particle.HAPPY_VILLAGER : Particle.FLAME;
+            drawBoxParticles(player, w, l.minX, l.maxX + 1, l.minZ, l.maxZ + 1, baseY, col, corner);
+        }
+    }
+
+    private void drawBoxParticles(Player viewer, World w, int minX, int maxX, int minZ, int maxZ, int centerY, Color color, Particle cornerParticle) {
+        Particle.DustOptions dust = new Particle.DustOptions(color, 1.35f);
+        drawPillar(viewer, w, minX, minZ, centerY, color, cornerParticle);
+        drawPillar(viewer, w, maxX, minZ, centerY, color, cornerParticle);
+        drawPillar(viewer, w, minX, maxZ, centerY, color, cornerParticle);
+        drawPillar(viewer, w, maxX, maxZ, centerY, color, cornerParticle);
+
+        int[] heights = {centerY, centerY + 2};
+        for (int y : heights) {
+            for (int x = minX; x <= maxX; x += 2) {
+                spawnIfClose(viewer, w, x, y + 0.3, minZ, dust);
+                spawnIfClose(viewer, w, x, y + 0.3, maxZ, dust);
+            }
+            for (int z = minZ; z <= maxZ; z += 2) {
+                spawnIfClose(viewer, w, minX, y + 0.3, z, dust);
+                spawnIfClose(viewer, w, maxX, y + 0.3, z, dust);
+            }
+        }
+    }
+
+    private void drawPillar(Player viewer, World w, double x, double z, int centerY, Color color, Particle topParticle) {
+        Particle.DustOptions dust = new Particle.DustOptions(color, 1.5f);
+        for (int dy = -1; dy <= 5; dy++) {
+            spawnIfClose(viewer, w, x, centerY + dy + 0.2, z, dust);
+        }
+        if (viewer.getLocation().distanceSquared(new Location(w, x, centerY, z)) <= 6400.0) {
+            viewer.spawnParticle(topParticle, x, centerY + 5.5, z, 2, 0.05, 0.2, 0.05, 0.01);
+        }
+    }
+
+    private void spawnIfClose(Player viewer, World w, double x, double y, double z, Particle.DustOptions dust) {
+        double dx = viewer.getLocation().getX() - x;
+        double dz = viewer.getLocation().getZ() - z;
+        if (dx * dx + dz * dz <= 5184.0) {
+            viewer.spawnParticle(Particle.DUST, x, y, z, 1, 0, 0, 0, 0, dust);
+        }
     }
 
     public Land getLandAt(Location location) {
@@ -643,12 +789,23 @@ public final class TongMonLandManager implements Listener {
                 && from.getBlockY() == to.getBlockY() && from.getBlockZ() == to.getBlockZ()) return;
 
         Land destination = getLandAt(to);
+        Player movingPlayer = event.getPlayer();
         if (destination == null) {
-            warnedMove.remove(event.getPlayer().getUniqueId());
+            warnedMove.remove(movingPlayer.getUniqueId());
+            if (insideTerritory.remove(movingPlayer.getUniqueId()) != null) {
+                movingPlayer.sendActionBar(LegacyComponentSerializer.legacySection().deserialize("§7⛩ Rời khỏi Lãnh Địa Tông Môn"));
+            }
             return;
         }
-        if (canEnterLand(event.getPlayer(), destination)) {
-            warnedMove.remove(event.getPlayer().getUniqueId());
+        if (canEnterLand(movingPlayer, destination)) {
+            warnedMove.remove(movingPlayer.getUniqueId());
+            String prevId = insideTerritory.get(movingPlayer.getUniqueId());
+            if (!destination.tongMonId.equals(prevId)) {
+                insideTerritory.put(movingPlayer.getUniqueId(), destination.tongMonId);
+                TongMon ownerTm = tongMonManager.getTongMonById(destination.tongMonId);
+                String label = ownerTm != null ? ownerTm.getColor() + "[" + ownerTm.getTag() + "] " + ownerTm.getName() : "Tông Môn";
+                movingPlayer.sendActionBar(LegacyComponentSerializer.legacySection().deserialize("§6⛩ Lãnh Địa: " + label));
+            }
             return;
         }
 

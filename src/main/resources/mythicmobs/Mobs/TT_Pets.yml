@@ -217,7 +217,7 @@ TT_Pet_ChuanThanh:
     - none
 
 TT_Pet_DaiThanh:
-  Type: ENDER_DRAGON
+  Type: PHANTOM
   Display: '&d✦ Thánh Vực Long'
   Health: 9999
   Damage: 0
@@ -307,7 +307,7 @@ TT_Pet_KimTien:
     - none
 
 TT_Pet_ThaiAt:
-  Type: ENDER_DRAGON
+  Type: VEX
   Display: '&d✦ Thái Ất Linh Long'
   Health: 9999
   Damage: 0
@@ -343,7 +343,7 @@ TT_Pet_DaiLa:
     - none
 
 TT_Pet_TienDe:
-  Type: ENDER_DRAGON
+  Type: BLAZE
   Display: '&d✦ Tiên Đế Thần Long'
   Health: 9999
   Damage: 0
@@ -397,7 +397,7 @@ TT_Pet_ThienDao:
     - none
 
 TT_Pet_ThienDe:
-  Type: ENDER_DRAGON
+  Type: PHANTOM
   Display: '&d✦ Thiên Đế Kim Long'
   Health: 9999
   Damage: 0
@@ -415,7 +415,7 @@ TT_Pet_ThienDe:
     - none
 
 TT_Pet_HonNguyen:
-  Type: ENDER_DRAGON
+  Type: BLAZE
   Display: '&d✦ Hỗn Nguyên Thánh Long'
   Health: 9999
   Damage: 0
@@ -433,7 +433,7 @@ TT_Pet_HonNguyen:
     - none
 
 TT_Pet_VoThuongChiTon:
-  Type: ENDER_DRAGON
+  Type: BREEZE
   Display: '&d✦ Vô Thượng Tổ Long'
   Health: 9999
   Damage: 0

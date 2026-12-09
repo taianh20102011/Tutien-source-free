@@ -206,6 +206,36 @@ public class MythicMobsHook implements Listener {
         }
     }
 
+    /**
+     * Trả về InternalName (ID trong Mobs/*.yml) nếu entity là MythicMob; null nếu là mob vanilla.
+     */
+    public String getMythicMobInternalName(org.bukkit.entity.Entity entity) {
+        if (!available || entity == null || mmApiHelperInstance == null) return null;
+        try {
+            Method isMm = mmApiHelperInstance.getClass().getMethod("isMythicMob", org.bukkit.entity.Entity.class);
+            Object isRes = isMm.invoke(mmApiHelperInstance, entity);
+            if (!(isRes instanceof Boolean b) || !b) return null;
+
+            Method getInst = mmApiHelperInstance.getClass().getMethod("getMythicMobInstance", org.bukkit.entity.Entity.class);
+            Object activeMob = getInst.invoke(mmApiHelperInstance, entity);
+            if (activeMob == null) return null;
+
+            try {
+                Object mobType = activeMob.getClass().getMethod("getMobType").invoke(activeMob);
+                if (mobType instanceof String s && !s.isBlank()) return s;
+            } catch (NoSuchMethodException ignored) {}
+
+            Object typeObj = activeMob.getClass().getMethod("getType").invoke(activeMob);
+            if (typeObj != null) {
+                Object internal = typeObj.getClass().getMethod("getInternalName").invoke(typeObj);
+                if (internal instanceof String s && !s.isBlank()) return s;
+            }
+        } catch (Throwable ex) {
+            plugin.getLogger().log(Level.FINE, "[MythicMobsHook] getMythicMobInternalName lỗi: " + ex.getMessage());
+        }
+        return null;
+    }
+
     // ================================================================
     //  REALM AURA — cast MythicMob skill liên tục cho người chơi
     // ================================================================

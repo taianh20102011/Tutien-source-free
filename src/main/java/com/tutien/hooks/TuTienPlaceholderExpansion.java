@@ -18,7 +18,7 @@ public class TuTienPlaceholderExpansion extends PlaceholderExpansion {
 
     @Override public @NotNull String getIdentifier() { return "tutien"; }
     @Override public @NotNull String getAuthor()     { return "Hanita - Phạm Ngọc Tài Anh"; }
-    @Override public @NotNull String getVersion()    { return "4.0"; }
+    @Override public @NotNull String getVersion()    { return "7.7.5"; }
     @Override public boolean persist()               { return true; }
     @Override public boolean canRegister()           { return true; }
 
@@ -29,8 +29,10 @@ public class TuTienPlaceholderExpansion extends PlaceholderExpansion {
         // xu ly truoc, khong phu thuoc op co null hay khong.
         String lower = params.toLowerCase();
         if (lower.startsWith("ban_")) return resolveBanBoard(lower);
+        if (lower.startsWith("tongmon_top_")) return resolveTongMonTop(lower);
 
         if (op == null) return "";
+        if (lower.startsWith("tongmon_")) return resolveTongMon(op.getUniqueId(), lower);
         var player = op.getPlayer();
         PlayerData d = player != null ? plugin.getDataManager().get(player) : null;
         String discipleValue = resolveDisciplePlaceholder(op.getUniqueId(), d, params);
@@ -92,6 +94,10 @@ public class TuTienPlaceholderExpansion extends PlaceholderExpansion {
             case "dao"          -> d.hasDaoPath() ? d.getDaoPath().getDisplayName()   : "Chưa chọn";
             case "toc"          -> d.hasToc()     ? d.getToc().getDisplayName()       : "Chưa xác định";
             case "toc_color"    -> d.hasToc()     ? d.getToc().getColor() + d.getToc().getDisplayName() : "§7Chưa xác định";
+            case "tuchat"       -> String.valueOf(d.getTuChat());
+            case "tuchat_name"  -> d.getTuChatGradeName();
+            case "tuchat_colored" -> d.getTuChatColored();
+            case "lk_speed"     -> String.format("×%.2f", d.calculateCultivationSpeedMultiplier());
             case "lingcan"      -> {
                 if (!d.hasLinhCan()) yield "Chưa xác định";
                 var sb = new StringBuilder();
@@ -245,6 +251,90 @@ public class TuTienPlaceholderExpansion extends PlaceholderExpansion {
      * tự đọc + sắp xếp banned-players.json định kỳ). Cú pháp placeholder:
      * %tutien_ban_<số thứ tự 1..top-count>_<name|reason|duration>%
      */
+    /**
+     * Placeholders Tông Môn (%tutien_tongmon_...%):
+     *   name, tag, colored, rank, rank_plain, level, exp, members, owner,
+     *   kho, kho_short, bonus_lk, bonus_atk, bonus_def, land, announcement
+     */
+    private String resolveTongMon(java.util.UUID uuid, String lower) {
+        var tmm = plugin.getTongMonManager();
+        if (tmm == null) return "";
+        var tm = tmm.getTongMon(uuid);
+        String field = lower.substring("tongmon_".length());
+        if (tm == null) {
+            return switch (field) {
+                case "name", "announcement" -> "Không có";
+                case "colored" -> "§7Vô Môn Phái";
+                case "tag", "rank", "rank_plain" -> "";
+                case "level", "exp", "members", "kho", "kho_short",
+                     "bonus_lk", "bonus_atk", "bonus_def" -> "0";
+                case "owner" -> "";
+                case "land" -> "Chưa có";
+                default -> "";
+            };
+        }
+        return switch (field) {
+            case "name" -> tm.getName();
+            case "tag" -> tm.getTag();
+            case "colored" -> tm.getColor() + "[" + tm.getTag() + "] " + tm.getName();
+            case "rank" -> tm.getRank(uuid).getColored();
+            case "rank_plain" -> tm.getRank(uuid).getDisplay();
+            case "level" -> String.valueOf(tm.getLevel());
+            case "exp" -> String.valueOf(tm.getTotalExp());
+            case "members" -> String.valueOf(tm.getMemberCount());
+            case "owner" -> {
+                String n = org.bukkit.Bukkit.getOfflinePlayer(tm.getOwner()).getName();
+                yield n != null ? n : "Chưa rõ";
+            }
+            case "kho" -> String.valueOf(tm.getTienKho());
+            case "kho_short" -> shortNum(tm.getTienKho());
+            case "bonus_lk" -> String.format("%.0f%%", tm.getLkBonus() * 100);
+            case "bonus_atk" -> String.format("%.0f%%", tm.getAtkBonus() * 100);
+            case "bonus_def" -> String.format("%.0f%%", tm.getDefBonus() * 100);
+            case "announcement" -> tm.getAnnouncement() == null || tm.getAnnouncement().isBlank() ? "Không có" : tm.getAnnouncement();
+            case "land" -> {
+                var lm = plugin.getTongMonLandManager();
+                var land = lm != null ? lm.getLand(tm.getId()) : null;
+                if (land == null) yield "Chưa thuê";
+                long days = Math.max(0, (land.expiresAt - System.currentTimeMillis() + 86_399_999L) / 86_400_000L);
+                yield land.width() + "x" + land.depth() + " (" + days + " ngày)";
+            }
+            default -> "";
+        };
+    }
+
+    /** Bảng xếp hạng Tông Môn: %tutien_tongmon_top_<1..10>_<name|tag|level|members|kho>% */
+    private String resolveTongMonTop(String lower) {
+        var tmm = plugin.getTongMonManager();
+        if (tmm == null) return "";
+        String[] parts = lower.split("_");
+        // tongmon_top_<idx>_<field>
+        if (parts.length < 4) return "";
+        int index;
+        try { index = Integer.parseInt(parts[2]); }
+        catch (NumberFormatException ex) { return ""; }
+        if (index < 1) return "";
+        java.util.List<com.tutien.tongmon.TongMon> sorted = new java.util.ArrayList<>(tmm.getAllTongMons());
+        sorted.sort((a, b) -> {
+            int cmp = Integer.compare(b.getLevel(), a.getLevel());
+            if (cmp != 0) return cmp;
+            cmp = Long.compare(b.getTotalExp(), a.getTotalExp());
+            if (cmp != 0) return cmp;
+            return Integer.compare(b.getMemberCount(), a.getMemberCount());
+        });
+        if (index > sorted.size()) return "";
+        var tm = sorted.get(index - 1);
+        return switch (parts[3]) {
+            case "name" -> tm.getName();
+            case "tag" -> tm.getTag();
+            case "colored" -> tm.getColor() + "[" + tm.getTag() + "] " + tm.getName();
+            case "level" -> String.valueOf(tm.getLevel());
+            case "members" -> String.valueOf(tm.getMemberCount());
+            case "kho" -> shortNum(tm.getTienKho());
+            default -> "";
+        };
+    }
+
     private String resolveBanBoard(String params) {
         String[] parts = params.split("_");
         if (parts.length != 3) return "";

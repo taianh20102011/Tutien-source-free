@@ -66,6 +66,8 @@ public class MeditationSystem implements Listener {
 
     private static final String CHALLENGE_GUI_TITLE = "§5☯ Tạp Niệm Xâm Nhập";
 
+    private static int BASE_Y_THRESHOLD() { return 175; }
+
     public MeditationSystem(TuTienPlugin plugin) {
         this.plugin = plugin;
         startMeditationLoop();
@@ -173,17 +175,29 @@ public class MeditationSystem implements Listener {
                     long maxLK = data.getMaxLinhKhi();
                     int ord = data.getStage().ordinal();
 
-                    double pct = Math.min(0.005 + ord * 0.0008, 0.03);
+                    // Nerf tốc độ thiền định cơ bản: dựa theo config (mặc định 0.12% mỗi 3s thay vì 0.5%-3%),
+                    // buộc tu sĩ phải kết hợp Tư Chất, Linh Căn, Linh Mạch và Đồng Tu.
+                    double basePct = plugin.getConfig().getDouble("cultivation.meditation.base-percent", 0.0012);
+                    double stepPct = plugin.getConfig().getDouble("cultivation.meditation.stage-step-percent", 0.0001);
+                    double maxPct  = plugin.getConfig().getDouble("cultivation.meditation.max-percent", 0.0040);
+                    double pct = Math.min(basePct + ord * stepPct, maxPct);
 
                     boolean inZone = isInLinhMach(p.getLocation());
-                    if (inZone) pct *= 2.0;
+                    if (inZone) pct *= plugin.getConfig().getDouble("cultivation.meditation.linh-mach-zone-mult", 2.0);
+
+                    // Động Phủ bonus: tăng tốc khi ngồi thiền trong Động Phủ cá nhân
+                    Location pl = p.getLocation();
+                    boolean inDongPhu = pl.getX() >= 9900 && pl.getZ() >= 9900 && pl.getY() >= BASE_Y_THRESHOLD();
+                    if (inDongPhu) pct *= 1.8;
 
                     int nearbyMeditators = countNearbyMeditators(p);
-                    if (nearbyMeditators >= 1) pct *= (1.0 + nearbyMeditators * 0.15);
+                    if (nearbyMeditators >= 1) pct *= (1.0 + Math.min(nearbyMeditators, 4) * 0.12);
 
                     long gain = (long)(maxLK * pct);
                     if (gain <= 0) gain = 1;
+                    // addLinhKhi tự động nhân hệ số Tư Chất, Linh Căn, Tộc, Tông Môn, Công Pháp, Nerf toàn cục!
                     data.addLinhKhi(gain);
+                    long actualGain = Math.max(1L, Math.round(gain * data.calculateCultivationSpeedMultiplier()));
 
                     if (plugin.getSuPhuDeDoManager() != null) {
                         plugin.getSuPhuDeDoManager().onDeTuGainLK(p, data, gain);
@@ -205,8 +219,8 @@ public class MeditationSystem implements Listener {
                     }
 
                     String bonus = inZone ? " §6(Linh Mạch x2)" : "";
-                    if (nearbyMeditators >= 1) bonus += " §a(Đồng Tu +" + (nearbyMeditators*15) + "%)";
-                    String msg = "§9⛩ Thiền Định §8| §e+" + fmt(gain) + " LK" + bonus;
+                    if (nearbyMeditators >= 1) bonus += " §a(Đồng Tu +" + (Math.min(nearbyMeditators, 4) * 12) + "%)";
+                    String msg = "§9⛩ Thiền Định §8| §e+" + fmt(actualGain) + " LK §7(×" + String.format("%.2f", data.calculateCultivationSpeedMultiplier()) + ")" + bonus;
                     p.sendActionBar(LegacyComponentSerializer.legacySection().deserialize(msg));
 
                     if (!inChallenge.contains(uid)) {

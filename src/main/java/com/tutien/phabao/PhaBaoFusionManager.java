@@ -179,39 +179,8 @@ public class PhaBaoFusionManager implements Listener {
      * NamespacedKey), nen khong can sua PhaBaoManager.java.
      */
     private void upgradeTierInPlace(ItemStack item, PhaBaoType type, PhaBaoTier newTier) {
-        ItemMeta meta = item.getItemMeta();
-        if (meta == null) return;
+        plugin.getPhaBaoManager().applyTierMetadata(item, type, newTier);
 
-        meta.getPersistentDataContainer().set(new NamespacedKey(plugin, "pb_tier"),
-                PersistentDataType.STRING, newTier.name());
-
-        String name = newTier.getColor() + newTier.getIcon() + " ["
-                + newTier.getDisplayName() + "] " + type.getColor() + type.getDisplayName();
-        meta.setDisplayName(name);
-
-        List<String> lore = new ArrayList<>();
-        lore.add("§8════════════════════════");
-        lore.add("§7" + type.getDescription());
-        lore.add("§8────────────────────────");
-        lore.add("§8════════════════════════");
-        lore.add("  " + newTier.getColoredName());
-        lore.add("§e⚔ ATK: §cx" + String.format("%.2f", newTier.getAtkMult()));
-        lore.add("§e🛡 DEF: §bx" + String.format("%.2f", newTier.getDefMult()));
-        lore.add("§e❤ HP:  §ax" + String.format("%.2f", newTier.getHpMult()));
-        lore.add("§8────────────────────────");
-        lore.add("§6✦ Kỹ Năng: §f" + type.getAbilityDesc());
-        lore.add("§aCooldown: §f" + (newTier.getAbilityCooldown() / 1000) + "s");
-        lore.add("§8════════════════════════");
-        lore.add("§a► Shift + Chuột Phải §7để dùng kỹ năng");
-        lore.add("§7Cầm trên tay chính hoặc off-hand để nhận buff.");
-        meta.setLore(lore);
-        meta.setUnbreakable(true);
-        meta.addItemFlags(ItemFlag.HIDE_ENCHANTS, ItemFlag.HIDE_ATTRIBUTES,
-                ItemFlag.HIDE_UNBREAKABLE, ItemFlag.HIDE_DESTROYS);
-        item.setItemMeta(meta);
-
-        // Ve lai cac dong lore rieng cua tung he thong (doc lai NBT rieng
-        // cua chung, khong bi anh huong boi viec ta vua reset lore o tren).
         plugin.getPhaBaoEnhanceManager().refreshEnhanceLore(item);
         plugin.getPhaBaoSocketManager().refreshSocketLore(item);
         refreshAffixLore(item);

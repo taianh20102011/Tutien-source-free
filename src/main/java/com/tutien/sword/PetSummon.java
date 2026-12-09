@@ -46,6 +46,18 @@ public class PetSummon implements Listener {
     private final SimplePetsHook simplePetsHook;
     private final Map<UUID, Long> attackCooldown = new HashMap<>();
     private final Map<UUID, Long> defendCooldown = new HashMap<>();
+    private static final class CombatTarget {
+        final LivingEntity entity;
+        long expiresAt;
+        long nextBasicHitAt;
+        CombatTarget(LivingEntity entity, long expiresAt, long nextBasicHitAt) {
+            this.entity = entity;
+            this.expiresAt = expiresAt;
+            this.nextBasicHitAt = nextBasicHitAt;
+        }
+    }
+    private final Map<UUID, CombatTarget> combatTargets = new HashMap<>();
+    private static final ThreadLocal<Boolean> PET_DAMAGE_GUARD = ThreadLocal.withInitial(() -> Boolean.FALSE);
     private BukkitTask followTask;
 
     private static final String OWNER_KEY = "tutien_pet_owner";
@@ -235,6 +247,7 @@ public class PetSummon implements Listener {
         ActivePet active = playerPets.remove(id);
         attackCooldown.remove(id);
         defendCooldown.remove(id);
+        combatTargets.remove(id);
 
         if (active != null && !active.entity().isDead()) {
             Location loc = active.entity().getLocation();
@@ -287,10 +300,78 @@ public class PetSummon implements Listener {
                         continue;
                     }
 
+                    PetCombatMode mode = getCombatMode(p);
+                    CombatTarget ct = combatTargets.get(p.getUniqueId());
+                    long now = System.currentTimeMillis();
+
+                    // Tác chiến chủ động: khi có mục tiêu còn sống & ở gần chủ nhân (<= 24m)
+                    if (mode != PetCombatMode.PASSIVE && ct != null && ct.entity != null
+                            && ct.entity.isValid() && !ct.entity.isDead()
+                            && now < ct.expiresAt
+                            && ct.entity.getWorld().equals(p.getWorld())
+                            && p.getLocation().distanceSquared(ct.entity.getLocation()) <= 576.0) {
+
+                        LivingEntity victim = ct.entity;
+                        Location vLoc = victim.getLocation();
+                        double distToTargetSq = pet.getLocation().distanceSquared(vLoc);
+
+                        // Đứng hơi chếch phía trước mục tiêu
+                        Vector toPet = pet.getLocation().toVector().subtract(vLoc.toVector());
+                        toPet.setY(0);
+                        if (toPet.lengthSquared() < 0.01) toPet = new Vector(1, 0, 0);
+                        toPet.normalize().multiply(1.45);
+                        double hoverY = entry.getValue().flies() ? (1.2 + Math.sin(tick * 1.4) * 0.2) : 0.0;
+                        Location attackPos = vLoc.clone().add(toPet.getX(), hoverY, toPet.getZ());
+
+                        // Quay mặt nhìn thẳng vào mục tiêu
+                        Vector look = vLoc.clone().add(0, 0.9, 0).toVector().subtract(attackPos.toVector());
+                        if (look.lengthSquared() > 0.001) attackPos.setDirection(look);
+
+                        if (distToTargetSq > 169.0) {
+                            // Quá xa mục tiêu (> 13m) -> thuấn di lao tới áp sát
+                            pet.teleport(attackPos);
+                            pet.getWorld().spawnParticle(Particle.CLOUD, attackPos, 8, 0.3, 0.3, 0.3, 0.05);
+                        } else if (entry.getValue().flies()) {
+                            // Pet bay: lướt mượt từng nhịp về phía mục tiêu
+                            Vector step = attackPos.toVector().subtract(pet.getLocation().toVector());
+                            double len = step.length();
+                            Location nextLoc = (len > 1.35)
+                                    ? pet.getLocation().add(step.normalize().multiply(1.35))
+                                    : attackPos;
+                            nextLoc.setDirection(look);
+                            pet.teleport(nextLoc);
+                            pet.getWorld().spawnParticle(Particle.END_ROD, pet.getLocation().add(0, 0.3, 0), 2, 0.08, 0.08, 0.08, 0.01);
+                        } else {
+                            // Pet mặt đất: đuổi sát bằng pathfinder + cú nhảy vồ nếu cách > 5m
+                            if (pet instanceof Mob mob) {
+                                mob.setTarget(victim);
+                                if (mob.getPathfinder() != null) mob.getPathfinder().moveTo(victim, 1.85);
+                            }
+                            if (distToTargetSq > 25.0 && (int) (tick * 5) % 4 == 0) {
+                                Vector leap = vLoc.toVector().subtract(pet.getLocation().toVector()).normalize().multiply(0.75).setY(0.3);
+                                pet.setVelocity(leap);
+                            }
+                        }
+
+                        // Tung Tuyệt Kỹ Pet nếu hồi chiêu xong và trong tầm 12m
+                        PetTierConfig tier = getActiveTier(p);
+                        if (distToTargetSq <= 144.0 && ready(attackCooldown, p.getUniqueId(), tier.attackCooldownSeconds())) {
+                            triggerAttack(p, victim);
+                            ct.nextBasicHitAt = now + 1300L;
+                        } else if (distToTargetSq <= 12.25 && now >= ct.nextBasicHitAt) {
+                            // Đòn đánh thường liên tục giữa các lần hồi skill -> pet không bao giờ đứng im!
+                            performBasicPetStrike(p, entry.getValue().entity(), victim, tier);
+                            ct.nextBasicHitAt = now + 1300L;
+                        }
+                        continue;
+                    } else if (ct != null) {
+                        combatTargets.remove(p.getUniqueId());
+                        if (pet instanceof Mob mob) mob.setTarget(null);
+                    }
+
                     // Tọa độ mục tiêu tính thuần 2D ngang theo Yaw người chơi
                     Location pLoc = p.getLocation();
                     double rad = Math.toRadians(pLoc.getYaw());
-                    // 1.5m phía sau, 0.8m lệch sang phải để không cản tầm nhìn
                     double dx = Math.sin(rad) * 1.5 + Math.cos(rad) * 0.8;
                     double dz = -Math.cos(rad) * 1.5 + Math.sin(rad) * 0.8;
                     double dy = entry.getValue().flies() ? (1.5 + Math.sin(tick) * 0.25) : 0.0;
@@ -301,18 +382,15 @@ public class PetSummon implements Listener {
 
                     double distSq = pet.getLocation().distanceSquared(target);
 
-                    // Quá xa (> 7 block) hoặc khác world -> teleport bám theo
                     if (distSq > 49.0) {
                         pet.teleport(target);
                         pet.getWorld().spawnParticle(Particle.PORTAL, target, 8, 0.2, 0.2, 0.2, 0.05);
                     } else if (entry.getValue().flies()) {
-                        // Thần thú bay: bay lơ lửng uyển chuyển
                         pet.teleport(target);
                         if ((int) tick % 4 == 0) {
                             pet.getWorld().spawnParticle(Particle.END_ROD, pet.getLocation().add(0, 0.3, 0), 1, 0.05, 0.05, 0.05, 0.01);
                         }
                     } else if (distSq > 4.0) {
-                        // Thần thú mặt đất: di chuyển bằng pathfinding
                         if (pet instanceof Mob mob && mob.getPathfinder() != null) {
                             mob.getPathfinder().moveTo(target, 1.45);
                         } else {
@@ -330,11 +408,26 @@ public class PetSummon implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onOwnerAttack(EntityDamageByEntityEvent event) {
+        if (Boolean.TRUE.equals(PET_DAMAGE_GUARD.get())) return;
         Player owner = getPlayerAttacker(event.getDamager());
         if (owner == null || !hasPet(owner)) return;
 
         if (event.getEntity() instanceof LivingEntity victim) {
             if (victim == owner || isPet(victim)) return;
+            orderAttack(owner, victim);
+        }
+    }
+
+    /** Ra lệnh cho Linh Thú lao tới tấn công & tung kỹ năng vào mục tiêu chỉ định. */
+    public void orderAttack(Player owner, LivingEntity victim) {
+        if (owner == null || victim == null || !victim.isValid() || victim.isDead()) return;
+        PetCombatMode mode = getCombatMode(owner);
+        if (mode == PetCombatMode.PASSIVE) return;
+
+        long now = System.currentTimeMillis();
+        combatTargets.put(owner.getUniqueId(), new CombatTarget(victim, now + 10_000L, now));
+        PetTierConfig tier = getActiveTier(owner);
+        if (ready(attackCooldown, owner.getUniqueId(), tier.attackCooldownSeconds())) {
             triggerAttack(owner, victim);
         }
     }
@@ -344,6 +437,14 @@ public class PetSummon implements Listener {
         if (!(event.getEntity() instanceof Player owner)) return;
         if (!hasPet(owner) || event.getFinalDamage() <= 0) return;
         triggerDefend(owner);
+        if (event instanceof EntityDamageByEntityEvent byEnt && getCombatMode(owner) != PetCombatMode.PASSIVE) {
+            Entity damager = byEnt.getDamager();
+            if (damager instanceof Projectile proj && proj.getShooter() instanceof LivingEntity sh) damager = sh;
+            if (damager instanceof LivingEntity attacker && attacker != owner && !isPet(attacker)) {
+                long now = System.currentTimeMillis();
+                combatTargets.putIfAbsent(owner.getUniqueId(), new CombatTarget(attacker, now + 8_000L, now));
+            }
+        }
     }
 
     private Player getPlayerAttacker(Entity damager) {
@@ -352,13 +453,45 @@ public class PetSummon implements Listener {
         return null;
     }
 
+    private void dealPetDamage(Player owner, LivingEntity victim, double damage) {
+        if (victim == null || !victim.isValid() || victim.isDead()) return;
+        try {
+            PET_DAMAGE_GUARD.set(Boolean.TRUE);
+            victim.damage(Math.max(0.5, damage), owner);
+        } finally {
+            PET_DAMAGE_GUARD.set(Boolean.FALSE);
+        }
+    }
+
+    private void performBasicPetStrike(Player owner, LivingEntity pet, LivingEntity victim, PetTierConfig tier) {
+        PlayerData data = plugin.getDataManager().get(owner);
+        if (data == null || !victim.isValid() || victim.isDead()) return;
+        int petLevel = getPetLevel(owner);
+        double levelBonus = 1.0 + (petLevel - 1) * 0.08;
+        double dmg = tier.attackDamage() * 0.45 * levelBonus * Math.max(1.0, data.calculateDamageMultiplier() * 0.55);
+
+        Location vLoc = victim.getLocation().add(0, 0.9, 0);
+        victim.getWorld().spawnParticle(Particle.CRIT, vLoc, 10, 0.25, 0.25, 0.25, 0.15);
+        victim.getWorld().spawnParticle(Particle.SWEEP_ATTACK, vLoc, 1, 0, 0, 0, 0);
+        victim.getWorld().playSound(vLoc, Sound.ENTITY_FOX_BITE, 0.7f, 1.3f);
+
+        if (pet instanceof LivingEntity) {
+            Vector lunge = vLoc.toVector().subtract(pet.getLocation().toVector());
+            if (lunge.lengthSquared() > 0.01) {
+                pet.setVelocity(lunge.normalize().multiply(0.35).setY(0.15));
+            }
+        }
+        dealPetDamage(owner, victim, dmg);
+        addPetExp(owner, 4);
+    }
+
     private void triggerAttack(Player owner, LivingEntity victim) {
         UUID id = owner.getUniqueId();
         PlayerData data = plugin.getDataManager().get(owner);
         if (data == null) return;
 
         PetCombatMode mode = getCombatMode(owner);
-        if (mode == PetCombatMode.PASSIVE) return; // Đồng hành thuần túy, không tham chiến
+        if (mode == PetCombatMode.PASSIVE) return;
 
         PetTierConfig tier = getActiveTier(owner);
         if (!ready(attackCooldown, id, tier.attackCooldownSeconds())) return;
@@ -371,25 +504,60 @@ public class PetSummon implements Listener {
         Location spawnLoc = (active != null) ? active.entity().getLocation().add(0, 0.5, 0) : owner.getLocation().add(0, 1.0, 0);
         Location victimLoc = victim.getLocation().add(0, 1.0, 0);
 
-        // Hiệu ứng tia kiếm khí / đòn đánh từ pet tới kẻ địch
-        Vector dir = victimLoc.toVector().subtract(spawnLoc.toVector()).normalize();
-        double dist = Math.min(12.0, spawnLoc.distance(victimLoc));
-        for (double d = 0; d < dist; d += 0.5) {
-            Location p = spawnLoc.clone().add(dir.clone().multiply(d));
-            p.getWorld().spawnParticle(Particle.CRIT, p, 1, 0.02, 0.02, 0.02, 0.01);
-        }
-
-        victim.getWorld().spawnParticle(Particle.SWEEP_ATTACK, victimLoc, 2, 0.2, 0.2, 0.2, 0.05);
-        victim.getWorld().spawnParticle(Particle.FIREWORK, victimLoc, 8, 0.3, 0.3, 0.3, 0.05);
-        victim.getWorld().playSound(victimLoc, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 0.85f, 1.4f);
-
         if (active != null) {
             castPetSkill(active.entity(), tier.attackSkill());
         }
 
         double baseDamage = tier.attackDamage() * levelBonus;
-        double damage = Math.max(0.1, baseDamage * data.calculateDamageMultiplier());
-        victim.damage(damage, owner);
+        double damage = Math.max(1.0, baseDamage * data.calculateDamageMultiplier());
+        executeBuiltinPetSkill(owner, spawnLoc, victim, victimLoc, data.getStage().ordinal(), damage);
+        addPetExp(owner, 12);
+    }
+
+    /** Kỹ năng trực quan tích hợp sẵn cho Linh Thú theo cảnh giới (chạy cả khi không cài MythicMobs). */
+    private void executeBuiltinPetSkill(Player owner, Location petLoc, LivingEntity victim, Location vLoc, int stageOrd, double damage) {
+        World w = victim.getWorld();
+        Vector dir = vLoc.toVector().subtract(petLoc.toVector());
+        double dist = Math.min(12.0, dir.length());
+        if (dir.lengthSquared() > 0.001) {
+            dir.normalize();
+            Particle beam = stageOrd >= 15 ? Particle.END_ROD
+                    : stageOrd >= 10 ? Particle.SOUL_FIRE_FLAME
+                    : stageOrd >= 5 ? Particle.FLAME : Particle.CRIT;
+            for (double d = 0; d < dist; d += 0.4) {
+                Location pt = petLoc.clone().add(dir.clone().multiply(d));
+                w.spawnParticle(beam, pt, 2, 0.05, 0.05, 0.05, 0.01);
+            }
+        }
+
+        if (stageOrd >= 15) {
+            // Tiên / Thiên Giới: Thiên Lôi & Liệt Hỏa AoE
+            w.strikeLightningEffect(vLoc);
+            w.spawnParticle(Particle.FIREWORK, vLoc, 16, 0.5, 0.5, 0.5, 0.08);
+            w.playSound(vLoc, Sound.ENTITY_LIGHTNING_BOLT_IMPACT, 0.7f, 1.4f);
+            for (Entity e : w.getNearbyEntities(vLoc, 3.5, 2.5, 3.5)) {
+                if (e instanceof LivingEntity le && le != owner && !isPet(le)) {
+                    le.setFireTicks(60);
+                    dealPetDamage(owner, le, le == victim ? damage : damage * 0.6);
+                }
+            }
+        } else if (stageOrd >= 10) {
+            // Thánh Giới: Sóng Xung Kích Linh Hồn + Đẩy Lùi
+            w.spawnParticle(Particle.SOUL_FIRE_FLAME, vLoc, 22, 0.6, 0.5, 0.6, 0.05);
+            w.spawnParticle(Particle.SWEEP_ATTACK, vLoc, 3, 0.3, 0.3, 0.3, 0.05);
+            w.playSound(vLoc, Sound.ENTITY_BLAZE_SHOOT, 0.9f, 1.1f);
+            for (Entity e : w.getNearbyEntities(vLoc, 2.8, 2.0, 2.8)) {
+                if (e instanceof LivingEntity le && le != owner && !isPet(le)) {
+                    dealPetDamage(owner, le, le == victim ? damage : damage * 0.5);
+                }
+            }
+        } else {
+            // Linh / Đế Giới: Trảm Kích & Thiêu Đốt nhẹ
+            w.spawnParticle(Particle.SWEEP_ATTACK, vLoc, 2, 0.2, 0.2, 0.2, 0.05);
+            w.spawnParticle(Particle.FLAME, vLoc, 10, 0.3, 0.3, 0.3, 0.04);
+            w.playSound(vLoc, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 0.9f, 1.3f);
+            dealPetDamage(owner, victim, damage);
+        }
     }
 
     private void triggerDefend(Player owner) {
@@ -541,6 +709,11 @@ public class PetSummon implements Listener {
         PlayerData data = plugin.getDataManager().get(player);
         if (data != null && mode != null) {
             data.setExtraStr("pet.combat_mode", mode.name());
+            if (mode == PetCombatMode.PASSIVE) {
+                combatTargets.remove(player.getUniqueId());
+                ActivePet active = playerPets.get(player.getUniqueId());
+                if (active != null && active.entity() instanceof Mob mob) mob.setTarget(null);
+            }
         }
     }
 
@@ -622,7 +795,20 @@ public class PetSummon implements Listener {
 
     @EventHandler
     public void onPetTarget(EntityTargetEvent e) {
-        if (isPet(e.getEntity())) {
+        if (!isPet(e.getEntity())) return;
+        String ownerStr = e.getEntity().getPersistentDataContainer().get(
+                new NamespacedKey(plugin, OWNER_KEY), PersistentDataType.STRING);
+        if (ownerStr == null || e.getTarget() == null) {
+            e.setCancelled(true);
+            return;
+        }
+        try {
+            UUID ownerId = UUID.fromString(ownerStr);
+            CombatTarget ct = combatTargets.get(ownerId);
+            if (ct == null || ct.entity == null || !ct.entity.equals(e.getTarget())) {
+                e.setCancelled(true);
+            }
+        } catch (IllegalArgumentException ex) {
             e.setCancelled(true);
         }
     }

@@ -32,8 +32,8 @@ public class MeditationManager implements Listener {
     // LK tick moi 3 giay (60 tick)
     private static final long TICK_INTERVAL = 60L;
 
-    // Base LK per tick (% of maxLK)
-    private static final double BASE_PCT = 0.005; // 0.5% moi 3 giay
+    // Base LK per tick (% of maxLK) — đã cân bằng chậm lại theo Tư Chất/Linh Căn
+    private static final double BASE_PCT = 0.0012;
 
     public MeditationManager(TuTienPlugin plugin) {
         this.plugin = plugin;
@@ -108,36 +108,25 @@ public class MeditationManager implements Listener {
     }
 
     private void tickMeditation(Player player, PlayerData data) {
-        double pct = BASE_PCT;
-
-        // Linh can bonus
-        if (data.hasLinhCan()) {
-            int cnt = data.getLinhCan().size();
-            pct *= switch (cnt) {
-                case 1 -> 3.0;
-                case 2 -> 2.0;
-                case 3 -> 1.5;
-                case 4 -> 1.0;
-                default -> 0.7;
-            };
-        }
+        double pct = plugin.getConfig().getDouble("cultivation.meditation.base-percent", BASE_PCT);
 
         // Dong tu bonus: tim nguoi choi gan (<10m) cung dang thien dinh
         long groupBonusPlayers = player.getNearbyEntities(10, 5, 10).stream()
             .filter(e -> e instanceof Player other
                 && meditating.contains(other.getUniqueId()))
             .count();
-        if (groupBonusPlayers >= 1) pct *= 1.3; // +30% dong tu
+        if (groupBonusPlayers >= 1) pct *= 1.25; // +25% dong tu
         if (groupBonusPlayers >= 2) pct *= 1.1; // +10% them moi nguoi
 
         // Khu vuc bonus (zone) check
         if (plugin.getZoneManager() != null
             && plugin.getZoneManager().isInZone(player.getLocation())) {
-            pct *= 1.5; // +50% trong khu vuc thien linh
+            pct *= 1.8; // +80% trong khu vuc thien linh
         }
 
         long gain = (long)(data.getMaxLinhKhi() * pct);
         if (gain <= 0) gain = 1;
+        // Tư chất + Linh Căn + Tộc + Tông Môn + Nerf toàn cục được tính bên trong data.addLinhKhi()
         data.addLinhKhi(gain);
 
         if (data.getLinhKhi() >= data.getMaxLinhKhi()) {

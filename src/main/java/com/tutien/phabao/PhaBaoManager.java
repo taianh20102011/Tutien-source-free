@@ -4,8 +4,10 @@ import com.tutien.TuTienPlugin;
 import com.tutien.effects.EffectEngine;
 import org.bukkit.NamespacedKey;
 import org.bukkit.persistence.PersistentDataType;
+import com.tutien.data.CultivationStage;
 import com.tutien.data.PlayerData;
 import org.bukkit.*;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.*;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
@@ -42,16 +44,22 @@ public class PhaBaoManager {
         ItemStack item = resolveItemsAdderItem(type.getItemsAdderId());
         if (item == null) item = new ItemStack(type.getMaterial());
         else item = item.clone();
-        ItemMeta meta = item.getItemMeta();
-        assert meta != null;
+        applyTierMetadata(item, type, tier);
+        return item;
+    }
 
-        // Ten item - co TAG de nhan biet
+    /** Cập nhật toàn bộ tên, NBT phẩm giai, chỉ số và mô tả theo đúng bậc thực tế của Pháp Bảo. */
+    public void applyTierMetadata(ItemStack item, PhaBaoType type, PhaBaoTier tier) {
+        if (item == null || type == null || tier == null) return;
+        ItemMeta meta = item.getItemMeta();
+        if (meta == null) return;
+
         String name = tier.getColor() + tier.getIcon() + " ["
             + tier.getDisplayName() + "] " + type.getColor() + type.getDisplayName();
         meta.setDisplayName(name);
         meta.setUnbreakable(true);
         if (type.getCustomModelData() > 0) meta.setCustomModelData(type.getCustomModelData());
-        // Luu tier va type vao PersistentData de detect chinh xac
+
         NamespacedKey tierKey = new NamespacedKey(plugin, KEY_TIER);
         NamespacedKey typeKey = new NamespacedKey(plugin, KEY_TYPE);
         meta.getPersistentDataContainer().set(tierKey, PersistentDataType.STRING, tier.name());
@@ -59,15 +67,20 @@ public class PhaBaoManager {
         meta.addItemFlags(ItemFlag.HIDE_ENCHANTS, ItemFlag.HIDE_ATTRIBUTES,
                 ItemFlag.HIDE_UNBREAKABLE, ItemFlag.HIDE_DESTROYS);
 
+        CultivationStage req = tier.getMinStage();
         List<String> lore = new ArrayList<>();
         lore.add("§8════════════════════════");
         lore.add("§7" + type.getDescription());
         lore.add("§8────────────────────────");
-        lore.add("§8════════════════════════");
-        lore.add("  " + tier.getColoredName());
-        lore.add("§e⚔ ATK: §cx" + String.format("%.2f", tier.getAtkMult()));
-        lore.add("§e🛡 DEF: §bx" + String.format("%.2f", tier.getDefMult()));
-        lore.add("§e❤ HP:  §ax" + String.format("%.2f", tier.getHpMult()));
+        lore.add("§7Phẩm giai: " + tier.getColoredName() + " §8(Bậc " + (tier.ordinal() + 1) + "/6)");
+        lore.add("§7Cảnh giới yêu cầu: " + req.getColor() + req.getDisplayName() + "+");
+        lore.add("§8────────────────────────");
+        lore.add("§e⚔ ATK: §cx" + String.format("%.2f", tier.getAtkMult())
+                + " §8| §e🛡 DEF: §bx" + String.format("%.2f", tier.getDefMult()));
+        lore.add("§e❤ HP:  §ax" + String.format("%.2f", tier.getHpMult())
+                + " §8| §6✦ Uy lực chiêu: §ex" + String.format("%.2f", tier.getAbilityPowerMult()));
+        lore.add("§7⏱ Thời lượng hiệu lực: §fx" + String.format("%.2f", tier.getDurationMult())
+                + " §8| §7Phạm vi: §a+" + String.format("%.1f", tier.getRadiusBonus()) + "m");
         lore.add("§8────────────────────────");
         lore.add("§6✦ Kỹ Năng: §f" + type.getAbilityDesc());
         lore.add("§aCooldown: §f" + (tier.getAbilityCooldown() / 1000) + "s");
@@ -76,7 +89,6 @@ public class PhaBaoManager {
         lore.add("§7Cầm trên tay chính hoặc off-hand để nhận buff.");
         meta.setLore(lore);
         item.setItemMeta(meta);
-        return item;
     }
 
     private ItemStack resolveItemsAdderItem(String id) {
@@ -102,62 +114,124 @@ public class PhaBaoManager {
      *   16-19 (Thanh Gioi): De/Tien Pham
      */
     public ItemStack randomPhaBao(int stageOrdinal) {
-        PhaBaoTier tier;
+        PhaBaoTier tier = rollTierForStage(stageOrdinal);
+        return createRandomForTier(tier);
+    }
+
+    public PhaBaoTier rollTierForStage(int stageOrdinal) {
         double r = random.nextDouble();
-        if (stageOrdinal >= 20) {         // Thien De
-            tier = PhaBaoTier.TIEN_PHAM;
-        } else if (stageOrdinal >= 15) { // Tien Gioi
-            tier = r < 0.45 ? PhaBaoTier.DE_PHAM
-                 : r < 0.85 ? PhaBaoTier.TIEN_PHAM
-                 : PhaBaoTier.THUONG_PHAM;
-        } else if (stageOrdinal >= 11) { // Thanh Gioi
-            tier = r < 0.40 ? PhaBaoTier.THUONG_PHAM
-                 : r < 0.80 ? PhaBaoTier.DE_PHAM
-                 : PhaBaoTier.TIEN_PHAM;
-        } else if (stageOrdinal >= 8) {  // De Gioi
-            tier = r < 0.55 ? PhaBaoTier.TRUNG_PHAM
-                 : r < 0.90 ? PhaBaoTier.THUONG_PHAM
-                 : PhaBaoTier.DE_PHAM;
-        } else if (stageOrdinal >= 5) {  // Linh Gioi
-            tier = r < 0.55 ? PhaBaoTier.HA_PHAM
-                 : r < 0.90 ? PhaBaoTier.TRUNG_PHAM
-                 : PhaBaoTier.THUONG_PHAM;
-        } else {                          // Nhan Gioi
-            tier = r < 0.45 ? PhaBaoTier.DIA_PHAM
-                 : r < 0.85 ? PhaBaoTier.HA_PHAM
-                 : PhaBaoTier.TRUNG_PHAM;
-        }
-        PhaBaoType type = pickWeightedType();
-        if (type == null) return null; // All random drops disabled by the server owner.
+        if (stageOrdinal >= 20) return PhaBaoTier.TIEN_PHAM;
+        if (stageOrdinal >= 15) return r < 0.45 ? PhaBaoTier.DE_PHAM : (r < 0.85 ? PhaBaoTier.TIEN_PHAM : PhaBaoTier.THUONG_PHAM);
+        if (stageOrdinal >= 10) return r < 0.45 ? PhaBaoTier.THUONG_PHAM : (r < 0.85 ? PhaBaoTier.DE_PHAM : PhaBaoTier.TIEN_PHAM);
+        if (stageOrdinal >= 5)  return r < 0.55 ? PhaBaoTier.TRUNG_PHAM : (r < 0.90 ? PhaBaoTier.THUONG_PHAM : PhaBaoTier.DE_PHAM);
+        if (stageOrdinal >= 2)  return r < 0.55 ? PhaBaoTier.HA_PHAM : (r < 0.90 ? PhaBaoTier.TRUNG_PHAM : PhaBaoTier.THUONG_PHAM);
+        return r < 0.55 ? PhaBaoTier.DIA_PHAM : PhaBaoTier.HA_PHAM;
+    }
+
+    public ItemStack randomPhaBaoInRange(PhaBaoTier minTier, PhaBaoTier maxTier, int stageOrdinal) {
+        int lo = minTier != null ? minTier.ordinal() : 0;
+        int hi = maxTier != null ? maxTier.ordinal() : PhaBaoTier.values().length - 1;
+        if (lo > hi) { int tmp = lo; lo = hi; hi = tmp; }
+        PhaBaoTier rolled = rollTierForStage(stageOrdinal);
+        int clamped = Math.max(lo, Math.min(hi, rolled.ordinal()));
+        // Bias toward [lo, hi] weighted randomly
+        int finalOrd = lo + random.nextInt(hi - lo + 1);
+        finalOrd = Math.max(lo, Math.min(hi, (clamped + finalOrd) / 2));
+        return createRandomForTier(PhaBaoTier.values()[finalOrd]);
+    }
+
+    private ItemStack createRandomForTier(PhaBaoTier tier) {
+        PhaBaoType type = pickWeightedType(tier);
+        if (type == null) return null;
         ItemStack item = createPhaBao(type, tier);
-        // Co hoi nho duoc cong san 1 "dong an" (xem PhaBaoFusionManager) - de
-        // he thong Dung Hop (/dunghop) co gi de gop lai voi nhau.
         plugin.getPhaBaoFusionManager().maybeRollAffix(item);
         return item;
     }
 
     /**
-     * Chon 1 PhaBaoType theo TRONG SO (khong con uniform random tuyet doi).
-     * Doc trong so tung loai tu config "phabao.type-weight.<TEN_ENUM>" (mac
-     * dinh 1.0 = nhu nhau cho moi loai neu khong khai bao). So cang NHO =
-     * cang HIEM; 0 = loai han khoi vong random (khong bao gio roi).
-     *
-     * Dung de giam manh ti le roi cua TRAN_THIEN_GIAP (qua manh: +50% giam
-     * dame toan than chi can nam trong tui) xuong gan nhu bang khong ma
-     * khong xoa han item, va de dang chinh lai/them loai khac sau nay chi
-     * bang cach sua config.yml, khong can sua code.
+     * Xử lý rớt Pháp Bảo khi giết quái:
+     * - Mặc định TẮT hoàn toàn với mob vanilla (phabao.drops.allow-vanilla-mobs: false).
+     * - Chỉ rơi từ các MythicMobs được cấu hình trong phabao.drops.mythic-mobs.
      */
-    private PhaBaoType pickWeightedType() {
-        List<PhaBaoType> all = Arrays.stream(PhaBaoType.values())
-                .filter(PhaBaoType::isDropEnabled).toList();
-        if (all.isEmpty()) {
+    public void tryDropForKill(Player killer, LivingEntity dead, PlayerData data) {
+        if (!plugin.getConfig().getBoolean("phabao.drops.enabled", true)) return;
+        double globalMult = Math.max(0.0, plugin.getConfig().getDouble("phabao.drop-rate-multiplier", 1.0));
+        if (globalMult <= 0.0) return;
+
+        String mmId = plugin.getMythicMobsHook() != null
+                ? plugin.getMythicMobsHook().getMythicMobInternalName(dead)
+                : null;
+
+        ItemStack dropped = null;
+        if (mmId == null) {
+            // Vanilla mob: hoàn toàn tắt nếu allow-vanilla-mobs = false
+            if (!plugin.getConfig().getBoolean("phabao.drops.allow-vanilla-mobs", false)) return;
+            double vanillaChance = 0.05 * globalMult;
+            if (random.nextDouble() > vanillaChance) return;
+            dropped = randomPhaBao(data.getStage().ordinal());
+        } else {
+            ConfigurationSection mobMap = plugin.getConfig().getConfigurationSection("phabao.drops.mythic-mobs");
+            ConfigurationSection mobCfg = null;
+            if (mobMap != null) {
+                if (mobMap.isConfigurationSection(mmId)) mobCfg = mobMap.getConfigurationSection(mmId);
+                else {
+                    for (String k : mobMap.getKeys(false)) {
+                        if (k.equalsIgnoreCase(mmId)) { mobCfg = mobMap.getConfigurationSection(k); break; }
+                    }
+                }
+            }
+            if (mobCfg != null) {
+                double chance = mobCfg.getDouble("chance", plugin.getConfig().getDouble("phabao.drops.default-mythic-drop-chance", 0.08)) * globalMult;
+                if (random.nextDouble() > Math.min(1.0, chance)) return;
+                PhaBaoTier minT = parseTierSafe(mobCfg.getString("min-tier", "DIA_PHAM"), PhaBaoTier.DIA_PHAM);
+                PhaBaoTier maxT = parseTierSafe(mobCfg.getString("max-tier", "TIEN_PHAM"), PhaBaoTier.TIEN_PHAM);
+                dropped = randomPhaBaoInRange(minT, maxT, data.getStage().ordinal());
+            } else if (plugin.getConfig().getBoolean("phabao.drops.allow-all-mythicmobs", false)) {
+                double chance = plugin.getConfig().getDouble("phabao.drops.default-mythic-drop-chance", 0.08) * globalMult;
+                if (random.nextDouble() > Math.min(1.0, chance)) return;
+                dropped = randomPhaBao(data.getStage().ordinal());
+            } else {
+                return;
+            }
+        }
+
+        if (dropped == null) return;
+        Map<Integer, ItemStack> leftover = killer.getInventory().addItem(dropped);
+        String pbName = dropped.getItemMeta() != null ? dropped.getItemMeta().getDisplayName() : "Pháp Bảo";
+        if (leftover.isEmpty()) {
+            killer.sendMessage(plugin.prefix() + "§6◉ Nhặt được Pháp Bảo " + pbName + " §6vào túi đồ!");
+        } else {
+            dead.getWorld().dropItemNaturally(dead.getLocation(), dropped);
+            killer.sendMessage(plugin.prefix() + "§6◉ Pháp Bảo " + pbName + " §6rơi ra đất (túi đồ đầy)!");
+        }
+    }
+
+    private PhaBaoTier parseTierSafe(String raw, PhaBaoTier def) {
+        if (raw == null || raw.isBlank()) return def;
+        try { return PhaBaoTier.valueOf(raw.trim().toUpperCase(Locale.ROOT)); }
+        catch (IllegalArgumentException e) { return def; }
+    }
+
+    /** Chọn 1 PhaBaoType phù hợp với phẩm giai `tier` (không bao giờ roll Đế/Tiên Phẩm vào ô Địa/Hạ Phẩm). */
+    private PhaBaoType pickWeightedType(PhaBaoTier tier) {
+        int tierOrd = tier != null ? tier.ordinal() : 0;
+        List<PhaBaoType> eligible = Arrays.stream(PhaBaoType.values())
+                .filter(PhaBaoType::isDropEnabled)
+                .filter(tp -> tp.getMinTier().ordinal() <= tierOrd)
+                .toList();
+        if (eligible.isEmpty()) {
+            eligible = Arrays.stream(PhaBaoType.values())
+                    .filter(PhaBaoType::isDropEnabled)
+                    .toList();
+        }
+        if (eligible.isEmpty()) {
             plugin.getLogger().warning("[Pháp Bảo] Tất cả items trong phabao.yml đang tắt; bỏ qua lượt random drop.");
             return null;
         }
-        double[] weights = new double[all.size()];
+        double[] weights = new double[eligible.size()];
         double total = 0.0;
-        for (int i = 0; i < all.size(); i++) {
-            PhaBaoType type = all.get(i);
+        for (int i = 0; i < eligible.size(); i++) {
+            PhaBaoType type = eligible.get(i);
             double weight = type.hasConfigDropWeight()
                     ? type.getDropWeight()
                     : plugin.getConfig().getDouble("phabao.type-weight." + type.name(), 1.0);
@@ -165,16 +239,15 @@ public class PhaBaoManager {
             total += weights[i];
         }
         if (total <= 0.0) {
-            plugin.getLogger().warning("[Pháp Bảo] Tổng drop-weight bằng 0; chọn ngẫu nhiên trong danh sách đã bật.");
-            return all.get(random.nextInt(all.size()));
+            return eligible.get(random.nextInt(eligible.size()));
         }
         double roll = random.nextDouble() * total;
         double cumulative = 0.0;
-        for (int i = 0; i < all.size(); i++) {
+        for (int i = 0; i < eligible.size(); i++) {
             cumulative += weights[i];
-            if (roll < cumulative) return all.get(i);
+            if (roll < cumulative) return eligible.get(i);
         }
-        return all.get(all.size() - 1);
+        return eligible.get(eligible.size() - 1);
     }
 
     // ========================
@@ -236,7 +309,20 @@ public class PhaBaoManager {
     }
 
     private boolean executeAbility(Player player, PlayerData data, PhaBaoType type, PhaBaoTier tier, ItemStack item) {
-        double dmgMult = data.calculateDamageMultiplier() * tier.getAtkMult()
+        boolean enforceStage = plugin.getConfig().getBoolean("phabao.require-stage-for-full-power", true);
+        double affinity = 1.0;
+        if (enforceStage && data.getStage().ordinal() < tier.getMinStageOrdinal()) {
+            affinity = 0.45;
+            player.sendMessage(plugin.prefix() + "§e⚠ Tu vi (" + data.getStage().getDisplayName()
+                    + ") chưa đạt " + tier.getMinStage().getDisplayName()
+                    + " — [" + tier.getDisplayName() + "] chỉ phát huy §c45% §euy lực!");
+        }
+        double tierPower = tier.getAbilityPowerMult() * affinity;
+        double durMult   = Math.max(0.5, tier.getDurationMult() * affinity);
+        double utilMult  = Math.max(0.45, tier.getUtilityMult() * affinity);
+        double rBonus    = tier.getRadiusBonus() * affinity;
+
+        double dmgMult = data.calculateDamageMultiplier() * tierPower
                 * plugin.getPhaBaoEnhanceManager().getBonusMultiplier(item)
                 * plugin.getPhaBaoSocketManager().getBonusMultiplier(item, "ATK");
         return switch (type.getAbilityId()) {
@@ -346,12 +432,16 @@ public class PhaBaoManager {
 
             // ==== LINH KHIEN: Ho The Quang Mang ====
             case "hothecuong" -> {
-                data.addBuff("phabao_shield", 4000);
+                double pctDr = Math.min(0.80, (0.25 + tier.ordinal() * 0.10) * affinity);
+                long durMs = Math.round(4000L * durMult);
+                int amp = Math.min(4, Math.max(0, 1 + tier.ordinal() / 2));
+                data.setExtraDouble("pb_shield_pct", pctDr);
+                data.addBuff("phabao_shield", durMs);
                 player.addPotionEffect(new PotionEffect(
-                    PotionEffectType.getByKey(NamespacedKey.minecraft("resistance")), 80, 3, false, true, true));
+                    PotionEffectType.getByKey(NamespacedKey.minecraft("resistance")), (int)(durMs / 50L), amp, false, true, true));
                 player.getWorld().spawnParticle(Particle.ENCHANTED_HIT,
                     player.getLocation().add(0,1,0), 40, 0.7, 0.7, 0.7, 0.1);
-                player.sendMessage(plugin.prefix() + "§b🛡 Hộ Thể Quang Mang! §7Khiên quang mang bảo vệ 4 giây!");
+                player.sendMessage(plugin.prefix() + "§b🛡 Hộ Thể Quang Mang [" + tier.getDisplayName() + "]! §7Giảm §e" + (int)(pctDr*100) + "% §7sát thương trong §e" + (durMs/1000) + "s!");
                 player.sendTitle(plugin.msg("auto_12b653beee"), plugin.msg("auto_0c9a1da7c7"), 5, 50, 10);
                 yield true;
             }
@@ -369,12 +459,13 @@ public class PhaBaoManager {
 
             // ==== HOI SINH DAN: Hoi Phuc ====
             case "hoiphuc" -> {
-                double heal = player.getMaxHealth() * 0.30;
+                double pctHeal = Math.min(0.90, 0.22 * utilMult);
+                double heal = player.getMaxHealth() * pctHeal;
                 player.setHealth(Math.min(player.getHealth() + heal, player.getMaxHealth()));
                 player.addPotionEffect(new PotionEffect(
-                    PotionEffectType.getByKey(NamespacedKey.minecraft("regeneration")), 100, 1, false, true, true));
+                    PotionEffectType.getByKey(NamespacedKey.minecraft("regeneration")), (int)(100 * durMult), Math.min(3, tier.ordinal() / 2), false, true, true));
                 player.getWorld().spawnParticle(Particle.HEART, player.getLocation().add(0,1.5,0), 20, 0.5, 0.5, 0.5, 0);
-                player.sendMessage(plugin.prefix() + "§a💊 Hồi Sinh Đan! §7Hồi phục §e" + (int)heal + " §7máu!");
+                player.sendMessage(plugin.prefix() + "§a💊 Hồi Sinh Đan [" + tier.getDisplayName() + "]! §7Hồi phục §e" + (int)heal + " §7máu (" + (int)(pctHeal*100) + "%)!");
                 yield true;
             }
 
@@ -448,8 +539,9 @@ public class PhaBaoManager {
 
             // ==== TUYET HOA KINH: Trau Doi Linh Khi ====
             case "traudoi" -> {
-                long bonus = (long)(data.getMaxLinhKhi() * 0.10);
-                data.addLinhKhi(bonus);
+                double pctLk = Math.min(0.22, 0.05 * utilMult);
+                long bonus = (long)(data.getMaxLinhKhi() * pctLk);
+                data.addRawLinhKhi(bonus);
                 player.getWorld().spawnParticle(Particle.ENCHANTED_HIT,
                     player.getLocation().add(0,1.5,0), 40, 0.5, 0.5, 0.5, 0.1);
                 player.sendMessage(plugin.prefix() + "§f📖 Trau Dồi Linh Khí! §7+§e" + fmt(bonus) + " §7Linh Khí!");
@@ -646,20 +738,24 @@ public class PhaBaoManager {
 
             // ==== BACH NGOC: Bat tu hoan toan ====
             case "bachngoc" -> {
-                data.addBuff("bachngoc_invincible", 3000);
-                player.addPotionEffect(new PotionEffect(PotionEffectType.getByKey(NamespacedKey.minecraft("resistance")), 60, 255, false, false, false));
+                long durMs = Math.max(1500L, Math.round(2500L * durMult));
+                data.addBuff("bachngoc_invincible", durMs);
+                player.addPotionEffect(new PotionEffect(PotionEffectType.getByKey(NamespacedKey.minecraft("resistance")), (int)(durMs / 50L), 255, false, false, false));
                 player.getWorld().spawnParticle(Particle.ENCHANTED_HIT, player.getLocation().add(0,1,0), 40, 0.8,0.8,0.8,0.2);
-                player.sendMessage(plugin.prefix() + "§f💎 Bạch Ngọc Pháp Thân! §fBất tử 3 giây!");
+                player.sendMessage(plugin.prefix() + "§f💎 Bạch Ngọc Pháp Thân [" + tier.getDisplayName() + "]! §fBất tử " + String.format("%.1f", durMs / 1000.0) + " giây!");
                 player.sendTitle(plugin.msg("auto_4da9c4d370"), plugin.msg("auto_2e22fddd06"), 5, 50, 5);
                 yield true;
             }
 
             // ==== THIET BI CUONG: Giam 70% sát thương ====
             case "thietbicuong" -> {
-                data.addBuff("thietbi_shield", 6000);
-                player.addPotionEffect(new PotionEffect(PotionEffectType.getByKey(NamespacedKey.minecraft("resistance")), 120, 3, false, true, true));
+                double pctDr = Math.min(0.82, (0.35 + tier.ordinal() * 0.08) * affinity);
+                long durMs = Math.round(5000L * durMult);
+                data.setExtraDouble("pb_thietbi_pct", pctDr);
+                data.addBuff("thietbi_shield", durMs);
+                player.addPotionEffect(new PotionEffect(PotionEffectType.getByKey(NamespacedKey.minecraft("resistance")), (int)(durMs / 50L), Math.min(4, 1 + tier.ordinal()/2), false, true, true));
                 player.getWorld().spawnParticle(Particle.CRIT, player.getLocation().add(0,1,0), 30, 0.6,0.6,0.6,0.2);
-                player.sendMessage(plugin.prefix() + "§7⚙ Thiết Bí Cường! §7Giảm 70% sát thương 6 giây!");
+                player.sendMessage(plugin.prefix() + "§7⚙ Thiết Bí Cường [" + tier.getDisplayName() + "]! §7Giảm §e" + (int)(pctDr*100) + "% §7sát thương §e" + (durMs/1000) + "s!");
                 yield true;
             }
 
@@ -673,19 +769,25 @@ public class PhaBaoManager {
 
             // ==== VAN LINH: Phan don 30% ====
             case "vanlinh" -> {
-                data.addBuff("vanlinh_reflect", 5000);
-                player.addPotionEffect(new PotionEffect(PotionEffectType.getByKey(NamespacedKey.minecraft("absorption")), 100, 3, false, true, true));
-                player.sendMessage(plugin.prefix() + "§6✦ Vạn Linh Giáp! §7Phản 30% sát thương nhận vào 5 giây!");
+                double refPct = Math.min(0.85, (0.20 + tier.ordinal() * 0.10) * affinity);
+                long durMs = Math.round(4500L * durMult);
+                data.setExtraDouble("pb_vanlinh_reflect", refPct);
+                data.addBuff("vanlinh_reflect", durMs);
+                player.addPotionEffect(new PotionEffect(PotionEffectType.getByKey(NamespacedKey.minecraft("absorption")), (int)(durMs / 50L), Math.min(4, 1 + tier.ordinal()/2), false, true, true));
+                player.sendMessage(plugin.prefix() + "§6✦ Vạn Linh Giáp [" + tier.getDisplayName() + "]! §7Phản §e" + (int)(refPct*100) + "% §7sát thương trong §e" + (durMs/1000) + "s!");
                 player.getWorld().spawnParticle(Particle.ENCHANTED_HIT, player.getLocation().add(0,1,0), 20, 0.5,0.5,0.5,0.1);
                 yield true;
             }
 
             // ==== BAO THAN THANH: Khien 60% ====
             case "baothanthanh" -> {
-                data.addBuff("baothanh_shield", 5000);
-                player.addPotionEffect(new PotionEffect(PotionEffectType.getByKey(NamespacedKey.minecraft("resistance")), 100, 2, false, true, true));
+                double pctDr = Math.min(0.80, (0.32 + tier.ordinal() * 0.08) * affinity);
+                long durMs = Math.round(4500L * durMult);
+                data.setExtraDouble("pb_baothanh_pct", pctDr);
+                data.addBuff("baothanh_shield", durMs);
+                player.addPotionEffect(new PotionEffect(PotionEffectType.getByKey(NamespacedKey.minecraft("resistance")), (int)(durMs / 50L), Math.min(4, 1 + tier.ordinal()/2), false, true, true));
                 player.getWorld().spawnParticle(Particle.ENCHANTED_HIT, player.getLocation().add(0,1,0), 35, 0.7,0.7,0.7,0.1);
-                player.sendMessage(plugin.prefix() + "§f✨ Bảo Thân Thánh! §fGiảm 60% sát thương 5 giây!");
+                player.sendMessage(plugin.prefix() + "§f✨ Bảo Thân Thánh [" + tier.getDisplayName() + "]! §fGiảm §e" + (int)(pctDr*100) + "% §7sát thương trong §e" + (durMs/1000) + "s!");
                 yield true;
             }
 
@@ -858,10 +960,11 @@ public class PhaBaoManager {
                 if (data.getTien() < cost) {
                     player.sendMessage(plugin.prefix() + "§cCần §e1000 §c" + plugin.getTienManager().tenTien() + "!"); yield false;
                 }
+                long lkAward = Math.round(15000L * utilMult);
                 data.spendTien(cost);
-                data.addLinhKhi(50000L);
+                data.addRawLinhKhi(lkAward);
                 plugin.getSkillItemManager().updateInfoItem(player, data);
-                player.sendMessage(plugin.prefix() + "§6✦ Pháp Lực Thùng! §7-1000 " + plugin.getTienManager().tenTien() + " → §e+50,000 §7LK!");
+                player.sendMessage(plugin.prefix() + "§6✦ Pháp Lực Thùng [" + tier.getDisplayName() + "]! §7-1000 " + plugin.getTienManager().tenTien() + " → §e+" + fmt(lkAward) + " §7LK!");
                 if (data.getLinhKhi() >= data.getMaxLinhKhi() && !data.isPendingBreakthrough())
                     plugin.getBreakthroughManager().notifyBreakthroughReady(player, data);
                 yield true;
@@ -1011,27 +1114,30 @@ public class PhaBaoManager {
 
             // ==== CHIEU THIEN KINH: Bat tu De Pham 5 giay ====
             case "chieuthien" -> {
-                data.addBuff("chieuthien_invincible", 5000);
-                player.addPotionEffect(new PotionEffect(PotionEffectType.getByKey(NamespacedKey.minecraft("resistance")), 100, 255, false, false, false));
-                player.sendMessage(plugin.prefix() + "§c§l✦ Chiêu Thiên Kinh! §fBất tử hoàn toàn 5 giây!");
+                long durMs = Math.max(2000L, Math.round(3000L * durMult));
+                long durTicks = Math.max(40L, durMs / 50L);
+                data.addBuff("chieuthien_invincible", durMs);
+                player.addPotionEffect(new PotionEffect(PotionEffectType.getByKey(NamespacedKey.minecraft("resistance")), (int) durTicks, 255, false, false, false));
+                player.sendMessage(plugin.prefix() + "§c§l✦ Chiêu Thiên Kinh [" + tier.getDisplayName() + "]! §fBất tử hoàn toàn " + String.format("%.1f", durMs / 1000.0) + " giây!");
                 player.sendTitle(plugin.msg("auto_2b70f24a92"), plugin.msg("auto_b66ce35736"), 5, 60, 10);
                 player.getWorld().spawnParticle(Particle.ENCHANTED_HIT, player.getLocation().add(0,2,0), 2, 0.3,0,0.3,0);
                 player.getWorld().spawnParticle(Particle.ENCHANTED_HIT, player.getLocation().add(0,1,0), 50, 1,1,1,0.3);
-                // Hoi phuc toan bo sau khi het
+                double healFrac = Math.min(1.0, 0.45 * utilMult);
                 plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
                     if (player.isOnline()) {
-                        player.setHealth(player.getMaxHealth());
-                        player.sendMessage(plugin.prefix() + "§aChiêu Thiên hết hiệu lực - Hồi phục toàn bộ HP!");
+                        player.setHealth(Math.min(player.getMaxHealth(), player.getHealth() + player.getMaxHealth() * healFrac));
+                        player.sendMessage(plugin.prefix() + "§aChiêu Thiên hết hiệu lực - Hồi phục §e" + (int)(healFrac*100) + "% §aHP!");
                     }
-                }, 100L);
+                }, durTicks);
                 yield true;
             }
 
             // ==== VAN HOA BOT: AoE xuyen DEF De Pham ====
             case "vanhoa" -> {
-                double bigDmg = 60.0 * dmgMult;
+                double bigDmg = 55.0 * dmgMult;
+                double rad = 6.0 + rBonus;
                 int cnt4 = 0;
-                for (Entity e : player.getNearbyEntities(8, 5, 8)) {
+                for (Entity e : player.getNearbyEntities(rad, 5, rad)) {
                     if (e instanceof LivingEntity le && e != player) {
                         le.damage(bigDmg, player);
                         le.setNoDamageTicks(0);
@@ -1048,9 +1154,9 @@ public class PhaBaoManager {
 
             // ==== THANH LINH PHONG: Heal toan doi + push Tien Pham ====
             case "thanhlinh" -> {
-                // Heal dong doi
                 int healed = 0;
-                for (Entity e : player.getNearbyEntities(10, 5, 10)) {
+                double rad = 7.0 + rBonus;
+                for (Entity e : player.getNearbyEntities(rad, 5, rad)) {
                     if (e instanceof Player ally) {
                         ally.setHealth(ally.getMaxHealth());
                         ally.addPotionEffect(new PotionEffect(PotionEffectType.getByKey(NamespacedKey.minecraft("regeneration")), 200, 2, false, true, true));
@@ -1061,7 +1167,7 @@ public class PhaBaoManager {
                     }
                 }
                 // Push ke thu
-                for (Entity e : player.getNearbyEntities(10, 5, 10)) {
+                for (Entity e : player.getNearbyEntities(rad, 5, rad)) {
                     if (e instanceof LivingEntity le && !(e instanceof Player)) {
                         Vector away = le.getLocation().subtract(player.getLocation()).toVector().normalize().multiply(2.5).add(new Vector(0, 0.8, 0));
                         le.setVelocity(away);

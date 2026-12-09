@@ -175,6 +175,9 @@ public class PlayerDataManager {
         String toc = cfg.getString("toc", null);
         if (toc != null) try { d.setToc(TocType.valueOf(toc)); } catch (Exception ignored) {}
         d.setTocRevealed(cfg.getBoolean("tocRevealed", false));
+        int tc = cfg.getInt("tuChat", 0);
+        if (tc > 0) d.setTuChat(tc);
+        else d.getTuChat(); // auto roll if missing from older data
         d.setBtAtkBonus(cfg.getDouble("btAtkBonus", 0.0));
         d.setAuraEnabled(cfg.getBoolean("auraEnabled", true));
         d.setLearnedPassives(cfg.getStringList("passives"));
@@ -239,6 +242,7 @@ public class PlayerDataManager {
 
         cfg.set("toc",     d.getToc()     != null ? d.getToc().name()     : null);
         cfg.set("tocRevealed", d.isTocRevealed());
+        cfg.set("tuChat",      d.getTuChat());
         cfg.set("btAtkBonus",  d.getBtAtkBonus());
         cfg.set("auraEnabled", d.isAuraEnabled());
         cfg.set("passives", new ArrayList<>(d.getLearnedPassives()));

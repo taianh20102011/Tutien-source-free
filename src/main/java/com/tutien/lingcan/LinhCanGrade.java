@@ -13,24 +13,24 @@ import java.util.List;
  */
 public enum LinhCanGrade {
 
-    THIEN_LINH_CAN (1, "Thiên Linh Căn",  "§6§l", 3.00, 0.70,
-        "§7Đơn linh căn, cực hiếm! Tu luyện tốc độ x3, thiên kiếp dễ hơn 30%.",
+    THIEN_LINH_CAN (1, "Thiên Linh Căn",  "§6§l", 2.20, 0.70,
+        "§7Đơn linh căn, cực hiếm! Tu luyện tốc độ x2.2, thiên kiếp dễ hơn 30%.",
         "§6Thiên tài tuyệt thế! Các môn phái sẽ tranh nhau thu nạp!"),
 
-    NHI_LINH_CAN   (2, "Nhị Linh Căn",   "§e§l",  2.00, 0.80,
-        "§7Song linh căn, hiếm gặp. Tu luyện tốc độ x2.",
+    NHI_LINH_CAN   (2, "Nhị Linh Căn",   "§e§l",  1.55, 0.80,
+        "§7Song linh căn, hiếm gặp. Tu luyện tốc độ x1.55.",
         "§eTư chất xuất sắc!"),
 
-    CHAN_LINH_CAN   (3, "Chân Linh Căn",  "§a",    1.50, 0.90,
-        "§7Tam linh căn, tư chất tốt. Tu luyện tốc độ x1.5.",
+    CHAN_LINH_CAN   (3, "Chân Linh Căn",  "§a",    1.15, 0.90,
+        "§7Tam linh căn, tư chất tốt. Tu luyện tốc độ x1.15.",
         "§aTư chất khá tốt, có thể vào môn phái tốt."),
 
-    TAM_LINH_CAN    (4, "Tứ Linh Căn",   "§f",    1.00, 1.00,
-        "§7Tứ linh căn, bình thường. Tu luyện bình thường.",
+    TAM_LINH_CAN    (4, "Tứ Linh Căn",   "§f",    0.80, 1.00,
+        "§7Tứ linh căn, bình thường. Tu luyện tốc độ x0.8.",
         "§7Tư chất bình thường, cần cố gắng hơn."),
 
-    NGUY_LINH_CAN   (5, "Ngụy Linh Căn", "§8",    0.70, 1.20,
-        "§8Ngũ linh căn, hấp thụ linh khí hỗn tạp. Tu luyện x0.7, khó đột phá.",
+    NGUY_LINH_CAN   (5, "Ngụy Linh Căn", "§8",    0.45, 1.25,
+        "§8Ngũ linh căn, hấp thụ linh khí hỗn tạp. Tu luyện x0.45, rất khó đột phá.",
         "§8Tư chất kém, khó đạt Kim Đan trong đời thường...");
 
     private final int   rootCount;

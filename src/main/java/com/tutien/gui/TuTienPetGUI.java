@@ -338,7 +338,7 @@ public final class TuTienPetGUI implements Listener {
             return false;
         }
 
-        data.addLinhKhi(-cost);
+        data.addRawLinhKhi(-cost);
         summoner.addPetExp(player, 150);
         player.sendMessage(plugin.prefix() + "§bTruyền dẫn §e1,000 Linh Khí §bcho Linh Thú, nhận §e+150 EXP§b!");
         player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8f, 1.3f);
@@ -363,7 +363,9 @@ public final class TuTienPetGUI implements Listener {
             case TURTLE -> Material.TURTLE_HELMET;
             case IRON_GOLEM -> Material.IRON_BLOCK;
             case WARDEN -> Material.ECHO_SHARD;
-            case ENDER_DRAGON -> Material.DRAGON_BREATH;
+            case BLAZE -> Material.BLAZE_ROD;
+            case VEX -> Material.AMETHYST_CLUSTER;
+            case BREEZE -> Material.DRAGON_BREATH;
             case GOAT -> Material.GOAT_HORN;
             default -> Material.LEAD;
         };
